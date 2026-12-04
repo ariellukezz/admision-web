@@ -53,6 +53,30 @@
           </a-button>
 
           <a-button
+            type="primary"
+            size="large"
+            href="/carta-compromiso"
+            class="h-12 font-medium"
+          >
+            <template #icon>
+              <DownloadOutlined />
+            </template>
+            Descargar Carta de Compromiso
+          </a-button>
+
+          <a-button
+            type="primary"
+            size="large"
+            href="/declaracion-jurada"
+            class="h-12 font-medium"
+          >
+            <template #icon>
+              <DownloadOutlined />
+            </template>
+            Descargar Declaración Jurada
+          </a-button>
+
+          <a-button
             size="large"
             @click="emit('diagnostico')"
             class="h-12 font-medium"

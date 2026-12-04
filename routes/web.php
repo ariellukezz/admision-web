@@ -1,6 +1,7 @@
 <?php
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
+use Barryvdh\DomPDF\Facade\Pdf;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PostulanteRegistroController;
@@ -976,6 +977,17 @@ Route::post('/get-carreras-previas', [PostulanteController::class, 'getCarrerasP
 
 Route::get('/descargar-reglamento/{p}', [DocumentoController::class, 'descargarReglamento']);
 
+Route::get('/carta-compromiso', function () {
+    return Pdf::loadView('documentos_adicionales.carta')
+        ->setPaper('a4')
+        ->download('carta-compromiso.pdf');
+})->name('carta-compromiso.descargar');
+
+Route::get('/declaracion-jurada', function () {
+    return Pdf::loadView('documentos_adicionales.declaracion_jurada')
+        ->setPaper('a4')
+        ->download('declaracion-jurada.pdf');
+})->name('declaracion-jurada.descargar');
 
 Route::get('/sync-tables', [SyncController::class, 'syncTables']);
 Route::get('/ver-pago/{concepto}', [PagoBancoController::class, 'getComprobanteConcepto']);
