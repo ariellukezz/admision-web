@@ -70,4 +70,71 @@ class InscripcionLookupServiceTest extends TestCase
         $this->assertInstanceOf(Collection::class, $response);
         $this->assertSame($results, $response);
     }
+
+    public function test_builds_single_document_lookup_with_program_and_modality(): void
+    {
+        $idProceso = 34;
+        $document = '61279694';
+        $results = collect();
+        $query = Mockery::mock(Builder::class);
+
+        DB::shouldReceive('table')
+            ->once()
+            ->with('inscripciones as ins')
+            ->andReturn($query);
+
+        $query->shouldReceive('join')
+            ->once()
+            ->with('programa as pro', 'ins.id_programa', '=', 'pro.id')
+            ->andReturnSelf();
+        $query->shouldReceive('join')
+            ->once()
+            ->with('postulante as pos', 'ins.id_postulante', '=', 'pos.id')
+            ->andReturnSelf();
+        $query->shouldReceive('join')
+            ->once()
+            ->with('modalidad as moda', 'ins.id_modalidad', '=', 'moda.id')
+            ->andReturnSelf();
+        $query->shouldReceive('where')
+            ->once()
+            ->with('ins.id_proceso', $idProceso)
+            ->andReturnSelf();
+        $query->shouldReceive('where')
+            ->once()
+            ->with('ins.estado', 0)
+            ->andReturnSelf();
+        $query->shouldReceive('where')
+            ->once()
+            ->with('pos.nro_doc', $document)
+            ->andReturnSelf();
+        $query->shouldReceive('select')
+            ->once()
+            ->with(
+                'pos.nro_doc as dni',
+                'pro.nombre as programa',
+                'moda.nombre as modalidad',
+                'pro.area',
+            )
+            ->andReturnSelf();
+        $query->shouldReceive('selectRaw')
+            ->once()
+            ->with("CASE WHEN ins.estado = 0 THEN 'INSCRITO' ELSE 'OBSERVADO' END AS estado")
+            ->andReturnSelf();
+        $query->shouldReceive('selectRaw')
+            ->once()
+            ->with("CASE WHEN pos.sexo = 1 THEN 'M' ELSE 'F' END AS sexo")
+            ->andReturnSelf();
+        $query->shouldReceive('orderBy')
+            ->once()
+            ->with('pro.nombre', 'asc')
+            ->andReturnSelf();
+        $query->shouldReceive('get')
+            ->once()
+            ->andReturn($results);
+
+        $response = app(InscripcionLookupService::class)
+            ->buscarInscripcionPorDni($idProceso, $document);
+
+        $this->assertSame($results, $response);
+    }
 }

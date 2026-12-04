@@ -64,4 +64,60 @@ class ConsultaInscripcionTest extends TestCase
         ])->assertUnprocessable()
             ->assertJsonValidationErrors(['nro_docs.0']);
     }
+
+    public function test_returns_inscription_for_a_single_document_and_process(): void
+    {
+        $user = new User();
+        $user->id = 1;
+        $this->actingAs($user, 'sanctum');
+
+        $inscripciones = collect([
+            (object) [
+                'dni' => '61279694',
+                'programa' => 'Ingeniería de Sistemas',
+                'modalidad' => 'Ordinario',
+                'estado' => 'INSCRITO',
+                'sexo' => 'M',
+                'area' => 'Ingenierías',
+            ],
+        ]);
+
+        $lookup = \Mockery::mock(InscripcionLookupService::class);
+        $lookup->shouldReceive('buscarInscripcionPorDni')
+            ->once()
+            ->with(34, '61279694')
+            ->andReturn($inscripciones);
+        $this->app->instance(InscripcionLookupService::class, $lookup);
+
+        $this->postJson('/api/v1/inscripciones/consulta-dni', [
+            'id_proceso' => 34,
+            'nro_doc' => '61279694',
+        ])
+            ->assertOk()
+            ->assertJson([
+                'data' => [
+                    [
+                        'dni' => '61279694',
+                        'programa' => 'Ingeniería de Sistemas',
+                        'modalidad' => 'Ordinario',
+                        'estado' => 'INSCRITO',
+                        'sexo' => 'M',
+                        'area' => 'Ingenierías',
+                    ],
+                ],
+            ]);
+    }
+
+    public function test_validates_single_document_lookup_parameters(): void
+    {
+        $user = new User();
+        $user->id = 1;
+        $this->actingAs($user, 'sanctum');
+
+        $this->postJson('/api/v1/inscripciones/consulta-dni', [
+            'id_proceso' => 0,
+            'nro_doc' => '123',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['id_proceso', 'nro_doc']);
+    }
 }

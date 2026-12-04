@@ -267,6 +267,18 @@ const showModal = () => {
   modalVisible.value = true;
 };
 
+const viewDetails = (item) => {
+  if (!item.url) {
+    notification.warning({
+      message: 'Archivo no disponible',
+      description: 'Este reglamento no tiene un archivo asociado'
+    });
+    return;
+  }
+
+  window.open(new URL(item.url, baseUrl).href, '_blank', 'noopener,noreferrer');
+};
+
 const beforeUpload = (file) => {
   const isPDF = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
   const isLt2M = file.size / 1024 / 1024 < 2;
