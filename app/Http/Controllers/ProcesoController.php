@@ -201,6 +201,27 @@ class ProcesoController extends Controller
     return response()->json($this->response, 200);
   }
 
+  public function getProcesosCepre()
+  {
+    $res = Proceso::query()
+      ->join('modalidad_proceso as modalidad', 'modalidad.id', '=', 'procesos.id_modalidad_proceso')
+      ->where('procesos.estado', 1)
+      ->where('modalidad.nombre', 'LIKE', '%CEPRE%')
+      ->select(
+        'procesos.id as id_proceso',
+        'procesos.nombre',
+        'procesos.anio',
+        'procesos.ciclo'
+      )
+      ->orderByDesc('procesos.id')
+      ->get();
+
+    return response()->json([
+      'estado' => true,
+      'datos' => $res,
+    ]);
+  }
+
   public function exportarExcel(Request $request)
   {
     $query_where = [];

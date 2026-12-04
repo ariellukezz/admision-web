@@ -7,6 +7,16 @@ use Illuminate\Support\Facades\DB;
 
 class InscripcionLookupService
 {
+    public function estaInscrito(int $idProceso, string $numeroDocumento): int
+    {
+        return (int) DB::table('inscripciones as ins')
+            ->join('postulante as pos', 'ins.id_postulante', '=', 'pos.id')
+            ->where('ins.id_proceso', $idProceso)
+            ->where('ins.estado', 0)
+            ->where('pos.nro_doc', $numeroDocumento)
+            ->exists();
+    }
+
     /**
      * @param array<int, string> $numerosDocumento
      * @return Collection<int, object>

@@ -1,0 +1,485 @@
+API DE ADMISION - GUIA COMPLETA PARA POSTMAN
+============================================
+
+BASE URL LOCAL
+--------------
+http://admision.test
+
+En Postman puedes crear una variable:
+base_url = http://admision.test
+
+Si tu aplicacion usa otro dominio o subdirectorio, reemplaza base_url por la
+direccion desde la que realmente accedes a Admision.
+
+AUTENTICACION PARA API V1
+-------------------------
+Las rutas /api/v1 protegidas requieren un token Sanctum valido.
+
+En Postman, en Authorization:
+  Type: Bearer Token
+  Token: <TOKEN_SANCTUM>
+
+Headers para las solicitudes API:
+  Accept: application/json
+  Content-Type: application/json (para POST con JSON)
+
+Sin token, las rutas protegidas responden HTTP 401.
+
+
+1. VERIFICAR SI UN POSTULANTE ESTA INSCRITO (NUEVO)
+--------------------------------------------------
+Metodo: POST
+URL: {{base_url}}/api/v1/inscripciones/verificar
+Autenticacion: Bearer Token (Sanctum)
+Body: raw / JSON
+
+{
+  "id_proceso": 34,
+  "dni": "60656356"
+}
+
+Respuesta JSON:
+  1  = inscrito
+  0  = no inscrito
+
+La consulta considera inscritas las filas de inscripciones con estado 0.
+id_proceso debe ser un entero positivo y dni debe tener 8 digitos.
+
+Prueba local realizada con el DNI indicado y el proceso 34: respuesta 1.
+El proceso 34 corresponde a CEPREUNA 2026-II en la base local.
+
+
+2. LISTAR SOLO PROCESOS CEPRE ACTIVOS (NUEVO)
+---------------------------------------------
+Metodo: GET
+URL: {{base_url}}/api/v1/procesos/cepre
+Autenticacion: Bearer Token (Sanctum)
+Body: ninguno
+
+Devuelve procesos activos cuya modalidad contiene "CEPRE".
+Formato de respuesta:
+
+{
+  "estado": true,
+  "datos": [
+    {
+      "id_proceso": 34,
+      "nombre": "CEPREUNA 2026-II",
+      "anio": "2026",
+      "ciclo": "2"
+    }
+  ]
+}
+
+Los procesos e IDs pueden cambiar segun la base de datos.
+
+
+3. TOTAL DE INSCRITOS POR AREA (SERVICIO EXISTENTE)
+--------------------------------------------------
+No se creo otro endpoint porque esta funcionalidad ya existe.
+
+Para administradores:
+Metodo: GET
+URL: {{base_url}}/admin/dashboard/postulantes-por-area
+Autenticacion: sesion web de un usuario administrador
+
+Para revisores:
+Metodo: GET
+URL: {{base_url}}/revisor/dashboard/inscripciones-por-area
+Autenticacion: sesion web de un usuario con rol de revisor
+
+Ambas rutas usan el id_proceso asignado al usuario autenticado; no reciben
+id_proceso en el body.
+
+Formato de respuesta:
+
+{
+  "success": true,
+  "datos": [
+    {
+      "area": "SOCIALES",
+      "cant": 2915
+    },
+    {
+      "area": "INGENIERIAS",
+      "cant": 1964
+    }
+  ]
+}
+
+Los totales dependen del proceso seleccionado y de la base de datos.
+En Postman, para estas rutas web se necesita la cookie de sesion Laravel de
+un usuario autorizado (por ejemplo, laravel_session).
+
+
+4. CONSULTAR DETALLE DE INSCRIPCION POR DNI (SERVICIO EXISTENTE)
+---------------------------------------------------------------
+Metodo: POST
+URL: {{base_url}}/api/v1/inscripciones/consulta-dni
+Autenticacion: Bearer Token (Sanctum)
+Body: raw / JSON
+
+{
+  "id_proceso": 34,
+  "nro_doc": "60656356"
+}
+
+Nota: este endpoint existente usa el campo "nro_doc", no "dni", y devuelve
+los detalles encontrados dentro de "data". Si no hay inscripcion, data es
+una lista vacia.
+
+
+5. CONSULTAR VARIOS DNI EN UN PROCESO (SERVICIO EXISTENTE)
+---------------------------------------------------------
+Metodo: POST
+URL: {{base_url}}/api/v1/inscripciones/consulta-inscritos
+Autenticacion: Bearer Token (Sanctum)
+Body: raw / JSON
+
+{
+  "id_proceso": 34,
+  "nro_docs": [
+    "60656356",
+    "12345678"
+  ]
+}
+
+nro_docs acepta entre 1 y 500 DNI unicos de 8 digitos.
+La respuesta contiene los inscritos encontrados en "data".
+
+
+6. VERIFICACION CEPRE ANTIGUA (EXISTENTE)
+-----------------------------------------
+Metodo: POST
+URL: {{base_url}}/api/v1/postulante-cepre-inscrito
+Autenticacion: no requiere token; tiene limite de 50 solicitudes por minuto.
+Body: raw / JSON
+
+{
+  "dni": "60656356"
+}
+
+Responde true o false, pero consulta siempre el proceso fijo 10.
+Para consultar un proceso arbitrario y recibir 1 o 0, usar el servicio 1
+(/api/v1/inscripciones/verificar).
+
+
+CODIGOS DE RESPUESTA HABITUALES
+-------------------------------
+200: solicitud procesada correctamente.
+401: falta un token valido en rutas API protegidas, o falta sesion para las
+     rutas de dashboard.
+422: datos de entrada invalidos (por ejemplo, DNI que no tenga 8 digitos).
+429: limite de solicitudes excedido en la verificacion CEPRE antigua.
+
+
+7. INVENTARIO COMPLETO DE routes/api.php
+=========================================
+Este inventario incluye las rutas activas declaradas en routes/api.php.
+No incluye rutas /api/calificacion ni /api/pruebas, que se declaran en otros
+archivos.
+
+HEALTH
+------
+GET  /api/health
+Publico. Sin body. Verifica base de datos y almacenamiento.
+
+INSCRIPCION, INGRESANTES Y PROCESOS
+----------------------------------
+Estas rutas requieren Bearer Token (Sanctum), excepto donde se indica.
+
+POST /api/v1/inscripciones/consulta-inscritos
+  Body: id_proceso, nro_docs (arreglo de 1 a 500 DNI unicos de 8 digitos).
+  Devuelve inscritos encontrados.
+
+POST /api/v1/inscripciones/consulta-dni
+  Body: id_proceso, nro_doc (DNI de 8 digitos).
+  Devuelve detalles de inscripcion; data vacia si no existe.
+
+POST /api/v1/inscripciones/verificar
+  Body: id_proceso, dni (DNI de 8 digitos).
+  Devuelve JSON numerico 1 si esta inscrito o 0 si no.
+
+POST /api/v1/ingresantes/consulta
+  Body: id_proceso, nro_docs (arreglo de 1 a 500 DNI unicos de 8 digitos).
+  Devuelve ingresantes encontrados para ese proceso.
+
+GET /api/get-ingresante/{dni}/{anio}/{ciclo}
+  Requiere Sanctum. Variables de ruta: dni, anio, ciclo.
+  Devuelve datos del ingresante si tiene resultado apto y control biometrico.
+
+GET /api/get-postulante-pago/{dni}/{proceso}
+  Requiere Sanctum. Variables: dni, proceso.
+  Devuelve los datos basicos del postulante. Actualmente proceso no filtra la
+  consulta.
+
+GET /api/v1/get-postulante-inscrito/{dni}
+  Requiere Sanctum. Variable: dni.
+  Devuelve datos del postulante y sus procesos de inscripcion.
+
+POST /api/get-procesos
+  Requiere Sanctum. Body JSON opcional: term, nivel.
+  Busca procesos y devuelve hasta 50 por pagina.
+  Ejemplo: {"term":"CEPRE","nivel":1}
+
+GET /api/v1/procesos/cepre
+  Requiere Sanctum. Sin body. Devuelve procesos activos de modalidad CEPRE.
+
+GET /api/v1/get-postulantes-proceso/{id_proceso}/{programa}
+  Requiere Sanctum. Variables: id_proceso y el ID numerico de programa.
+  Devuelve postulantes/resultados de ese proceso y programa.
+
+GET /api/v1/select-programas-admision
+  Requiere Sanctum. Sin body. Devuelve programas de nivel admision.
+
+POST /api/v1/postulante-cepre-inscrito
+  Publico, limite 50 solicitudes por minuto. Body JSON: {"dni":"########"}.
+  Devuelve true/false para el proceso fijo 10.
+
+GET /api/get-ingresante-pago/{dni}/{anio}/{ciclo}
+  Publico. Variables: dni, anio, ciclo.
+  Devuelve datos de postulante/ingreso. En la implementacion actual anio y
+  ciclo no se usan como filtros.
+
+GET /api/get-postulante-biometrico/{codigo}
+  Publico. Variable codigo (se consulta como DNI).
+  Devuelve el estado biometrico del proceso de matricula activo.
+
+GET /api/verificar-ingreso/{periodo}/{dni}
+  Publico. Variables: periodo (anio+ciclo, por ejemplo 20262) y dni.
+  Devuelve estado ingreso y codigo si existe.
+
+GET /api/biometrico/seguimiento/{periodo}/{dni}
+  Publico. Variables: periodo (formato anio-ciclo, por ejemplo 2026-2) y dni.
+  Devuelve datos del seguimiento biometrico e inscripcion.
+
+GET /api/get-select-procesos
+  Publico. Sin body. Devuelve procesos activos como value/label.
+
+GET /api/get-procesos
+  Publico. Sin body. Devuelve procesos de nivel 1 en "res".
+  No es la misma ruta que POST /api/get-procesos.
+
+GET /api/get-avance-proceso-postulante/{proceso}/{dni}
+  Publico. Variables: proceso (ID de proceso) y dni.
+  Devuelve el ultimo avance registrado.
+
+
+RESULTADOS, BIOMETRIA Y CONSULTAS PUBLICAS
+------------------------------------------
+GET /api/get-puntaje/{dni}
+  Publico. Variable: dni. Devuelve puntajes asociados al DNI.
+
+GET /api/v1/resultados_simulacro/{dni}
+  Publico. Variable: dni. Devuelve el resultado del simulacro si existe.
+
+GET /api/v1/observados-cepre/{dni}
+  Requiere el header Origin exactamente igual a uno de estos valores:
+    https://sistemas.cepreuna.edu.pe/
+    https://test.cepreuna.edu.pe/
+  Variable: dni. Devuelve motivo si esta observado; 404 si no lo esta.
+
+GET /api/v1/get-foto-ingresante/{dni}
+  Publico. Variable: dni. Busca y devuelve una foto en Base64.
+  Puede responder 404, 415 o 502 si el registro/imagen no esta disponible.
+
+GET /api/carreras-previas/{dni}
+  Publico. Variable: dni. Devuelve carreras previas registradas.
+
+GET /api/obtener-origin2
+  Publico. Sin body. Devuelve el header Origin recibido.
+
+GET /api/obtener-origin
+  Ruta de prueba que consulta un servicio externo usando un DNI fijo.
+  Evitar usarla salvo que se quiera realizar esa consulta externa.
+
+
+HUELLAS Y FOTOS (OPERACIONES QUE GUARDAN ARCHIVOS)
+--------------------------------------------------
+Los cuatro endpoints reciben multipart/form-data con campos dni, etapa e
+imagen (archivo).
+
+POST /api/cargar-imagen
+POST /api/cargar-imagen-cepre
+POST /api/cargar-imagen-juli
+POST /api/cargar-imagen-azangaro
+
+En Postman: Body > form-data; imagen debe ser tipo File.
+etapa=inscripcion guarda en la carpeta de inscripcion; cualquier otro valor
+usa la carpeta de control biometrico.
+Estas rutas escriben archivos publicos; probar solo en desarrollo.
+
+POST /api/helper-photos
+  multipart/form-data:
+    id_proceso: ID del proceso
+    dni: DNI
+    etapa: inscripcion u otra etapa
+    Face: archivo de foto
+    LFinger: archivo de huella izquierda
+    RFinger: archivo de huella derecha
+  Actualiza el avance y guarda fotos/huellas. Probar solo en desarrollo.
+
+
+PAGOS
+-----
+POST /api/get-pagos-banco
+  Body JSON: {"dni":"########"}
+  Devuelve comprobantes asociados al DNI.
+
+POST /api/get-pagos-banco-secuencia
+  Body JSON: {"secuencia":"SECUENCIA"}
+  Devuelve comprobantes asociados a la secuencia.
+
+GET /api/get-pago-caja/{dni}
+  Publico. Consulta el servicio externo de tesoreria para ese DNI.
+
+GET /api/get-pago-caja/{dni}/{secuencia}
+  Publico. Variables: dni y secuencia. Consulta tesoreria y busca esa
+  secuencia. Puede responder 404 si no encuentra el pago.
+
+
+LOGIN, TOKEN Y OAUTH
+--------------------
+POST /api/login
+  Publico. Body JSON: {"email":"usuario@dominio","password":"..."}.
+  Devuelve un token Sanctum. Usarlo como Bearer Token en rutas protegidas.
+
+GET /api/get-codigo-conexion/{codigoConexion}
+  Publico. Variable codigoConexion. Servicio interno de conexion de huellas.
+  La respuesta contiene tokens/datos sensibles: no compartirla ni guardarla
+  en capturas o archivos.
+
+GET /api/verificar-token-huella?token_conexion=...
+  Publico. Query param: token_conexion. Devuelve {"status":true/false}.
+
+GET /api/user
+  Requiere Sanctum. Devuelve el usuario del token actual.
+
+GET /api/auth/google
+  Inicia redireccion OAuth de Google. Probar en navegador, no como llamada
+  JSON normal de Postman.
+
+GET /api/auth/google/callback
+  Callback OAuth; normalmente lo invoca Google con sus parametros de
+  autorizacion. No ejecutar manualmente sin flujo OAuth iniciado.
+
+POST /api/registro
+  Publico; crea usuario. Body: email, password, password_confirmation,
+  name opcional. Escribe en la base de datos.
+
+POST /api/login-app
+  Publico. Body: email, password. Devuelve token; al iniciar sesion elimina
+  los tokens previos del usuario.
+
+POST /api/recuperar-password
+  Publico. Body: email. Envia un codigo por correo; probar solo con una cuenta
+  de prueba.
+
+POST /api/restablecer-password
+  Publico. Body: email, codigo (6 digitos), password y
+  password_confirmation. Cambia la contrasena.
+
+
+REGISTRO DE APP MOVIL
+---------------------
+Rutas de acceso publico:
+POST /api/app/registro
+  Body: email, password, password_confirmation, name opcional.
+  Crea usuario y devuelve token.
+
+POST /api/app/login
+  Body: email, password. Devuelve token; invalida tokens previos del usuario.
+
+Todas las demas rutas /api/app requieren Bearer Token (Sanctum).
+
+POST /api/app/logout
+  Sin body. Revoca el token actual.
+
+GET /api/app/me
+  Sin body. Devuelve el usuario autenticado.
+
+GET /api/app/validar-dni/{dni}
+  Revisa si el DNI existe en la base local y si pertenece a la cuenta actual.
+
+GET /api/app/consultar-reniec/{dni}
+GET /api/app/consultar-apoderado-reniec/{dni}
+  Variables: dni. Consultan RENIEC; pueden depender del servicio externo.
+
+POST /api/app/registro-datos-personales
+  JSON requerido: nro_doc, primer_apellido, nombres, fec_nacimiento,
+  ubigeo_nacimiento, sexo, mayor_edad.
+  Opcionales: tipo_doc, segundo_apellido, estado_civil, id_proceso.
+  Crea o actualiza datos del postulante autenticado.
+
+POST /api/app/validar-correo
+  JSON: email requerido; dni opcional para excluir al mismo postulante.
+
+POST /api/app/validar-celular
+  JSON: celular requerido; dni opcional para excluir al mismo postulante.
+
+POST /api/app/registro-datos-contacto
+  JSON requerido: id_postulante, email, celular, direccion,
+  ubigeo_residencia. id_proceso opcional.
+
+GET /api/app/ubigeo/departamentos
+  Sin body.
+
+GET /api/app/ubigeo/provincias/{departamento}
+  Variable departamento: codigo del departamento.
+
+GET /api/app/ubigeo/distritos/{departamento}/{provincia}
+  Variables: codigos de departamento y provincia.
+
+GET /api/app/colegios/{ubigeo}
+  Variable ubigeo del distrito.
+
+POST /api/app/registro-datos-colegio
+  JSON requerido: id_postulante, id_colegio.
+  Opcionales: anio_egreso, id_proceso.
+
+POST /api/app/registro-datos-apoderado
+  JSON: id_postulante requerido; apoderados opcional como arreglo de objetos:
+  nro_documento, paterno, nombres y tipo_apoderado (1, 2 o 3);
+  materno opcional. id_proceso opcional.
+
+GET /api/app/apoderados/{idPostulante}
+  Devuelve apoderados del postulante autenticado.
+
+GET /api/app/consultar-datos/{dni}
+  Devuelve datos del postulante del usuario autenticado.
+
+GET /api/app/requisitos/get-by-modalidad/{id_modalidad}
+  Devuelve requisitos para esa modalidad.
+
+Las rutas de registro escriben datos. Usar cuentas y datos de prueba en
+desarrollo; el API valida que el postulante pertenezca al usuario autenticado.
+
+
+ENVIO DE CORREO INSTITUCIONAL
+-----------------------------
+POST /api/test-correo
+  Body JSON: id, apellido_paterno, apellido_materno, nombres, dni, facultad,
+  escuela, numero_ingresos.
+  Llama un servicio externo y puede crear/guardar un correo institucional.
+  Probar solo con autorizacion y datos de prueba.
+
+
+ACTUALIZACION DE DATOS RENIEC
+-----------------------------
+POST /api/actualizar-lista-reniec
+  Body JSON: {"dnis":["########","########"]}
+  Consulta RENIEC y actualiza datos de postulantes existentes.
+  Hace una pausa de 2 segundos entre consultas; usar solo con autorizacion.
+
+
+IMPORTANTE PARA PROBAR
+----------------------
+- Sustituir {parametros} de la URL por valores reales autorizados.
+- No enviar body en GET salvo que se indique query string.
+- Las rutas de registro, correo, fotos, huellas, pagos y RENIEC tienen efectos
+  persistentes o llaman servicios externos. No probar con datos reales en
+  produccion.
+- El nombre de campo debe respetarse: algunos servicios usan dni, otros
+  nro_doc y el lote usa nro_docs.
+- Las rutas de Calificacion y Pruebas que aparecen bajo /api/ pertenecen a
+  otros archivos de rutas y quedan fuera de este inventario.

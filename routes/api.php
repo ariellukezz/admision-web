@@ -22,6 +22,7 @@ use App\Http\Controllers\App\AuthController;
 use App\Http\Controllers\App\RegistroController;
 use App\Http\Controllers\Auth\ConsultaInscripcionController;
 use App\Http\Controllers\Auth\ConsultaInscripcionPorDniController;
+use App\Http\Controllers\Auth\ConsultaEstadoInscripcionController;
 use App\Http\Controllers\Auth\ConsultaIngresantesController;
 
 // Health Check (sin auth)
@@ -32,12 +33,16 @@ Route::middleware('auth:sanctum')->group(function () {
         ->name('api.v1.inscripciones.consulta-inscritos');
     Route::post('/v1/inscripciones/consulta-dni', ConsultaInscripcionPorDniController::class)
         ->name('api.v1.inscripciones.consulta-dni');
+    Route::post('/v1/inscripciones/verificar', ConsultaEstadoInscripcionController::class)
+        ->name('api.v1.inscripciones.verificar');
     Route::post('/v1/ingresantes/consulta', ConsultaIngresantesController::class)
         ->name('api.v1.ingresantes.consulta');
     Route::get('/get-ingresante/{dni}/{anio}/{ciclo}', [ApixController::class, 'getIngresante']);
     Route::get('/get-postulante-pago/{dni}/{proceso}', [ApixController::class, 'getPostulantePago']);
     Route::get('/v1/get-postulante-inscrito/{dni}', [ApixController::class, 'getPostulanteProcesos']);
     Route::post('/get-procesos', [ProcesoController::class, 'getProcesos']);
+    Route::get('/v1/procesos/cepre', [ProcesoController::class, 'getProcesosCepre'])
+        ->name('api.v1.procesos.cepre');
     Route::get('/v1/get-postulantes-proceso/{id_proceso}/{programa}', [ApixController::class, 'getPostulantesProceso']);
     Route::get('/v1/select-programas-admision', [ApixController::class, 'getSelectProgramasAdmision']);
 });
