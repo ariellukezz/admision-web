@@ -37,4 +37,9 @@ return [
         'redirect' => env('GOOGLE_REDIRECT_URI'),
     ],
 
+    'cepreuna' => [
+        'base_url' => env('CEPREUNA_API_URL', 'https://sistemas.cepreuna.edu.pe/api/v1'),
+        'token' => env('CEPREUNA_API_TOKEN'),
+    ],
+
 ];

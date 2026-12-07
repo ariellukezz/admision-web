@@ -15,7 +15,7 @@ class InscripcionLookupService
             ->where('ins.estado', 0)
             ->where('pos.nro_doc', $numeroDocumento)
             ->exists();
-    }
+    } 
 
     /**
      * @param array<int, string> $numerosDocumento
@@ -57,5 +57,31 @@ class InscripcionLookupService
             ->selectRaw("CASE WHEN pos.sexo = 1 THEN 'M' ELSE 'F' END AS sexo")
             ->orderBy('pro.nombre', 'asc')
             ->get();
+    }
+
+    /**
+     * @param array<int, string> $numerosDocumento
+     * @return array<int, array{dni: string, estado: int}>
+     */
+    public function verificarInscritosEnLote(int $idProceso, array $numerosDocumento): array
+    {
+        $inscritos = DB::table('inscripciones as ins')
+            ->join('postulante as pos', 'ins.id_postulante', '=', 'pos.id')
+            ->where('ins.id_proceso', $idProceso)
+            ->where('ins.estado', 0)
+            ->whereIn('pos.nro_doc', $numerosDocumento)
+            ->pluck('pos.nro_doc')
+            ->map(fn ($dni) => (string) $dni)
+            ->all();
+
+        $inscritosPorDni = array_fill_keys($inscritos, true);
+
+        return array_map(
+            fn (string $dni) => [
+                'dni' => $dni,
+                'estado' => (int) isset($inscritosPorDni[$dni]),
+            ],
+            $numerosDocumento
+        );
     }
 }

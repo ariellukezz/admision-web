@@ -23,6 +23,8 @@ use App\Http\Controllers\App\RegistroController;
 use App\Http\Controllers\Auth\ConsultaInscripcionController;
 use App\Http\Controllers\Auth\ConsultaInscripcionPorDniController;
 use App\Http\Controllers\Auth\ConsultaEstadoInscripcionController;
+use App\Http\Controllers\Auth\VerificarCodigoModularCepreController;
+use App\Http\Controllers\Auth\VerificarInscripcionesLoteController;
 use App\Http\Controllers\Auth\ConsultaIngresantesController;
 
 // Health Check (sin auth)
@@ -35,6 +37,10 @@ Route::middleware('auth:sanctum')->group(function () {
         ->name('api.v1.inscripciones.consulta-dni');
     Route::post('/v1/inscripciones/verificar', ConsultaEstadoInscripcionController::class)
         ->name('api.v1.inscripciones.verificar');
+    Route::post('/v1/inscripciones/verificar-codigo-modular-cepre', VerificarCodigoModularCepreController::class)
+        ->name('api.v1.inscripciones.verificar-codigo-modular-cepre');
+    Route::post('/v1/inscripciones/verificar-lote', VerificarInscripcionesLoteController::class)
+        ->name('api.v1.inscripciones.verificar-lote');
     Route::post('/v1/ingresantes/consulta', ConsultaIngresantesController::class)
         ->name('api.v1.ingresantes.consulta');
     Route::get('/get-ingresante/{dni}/{anio}/{ciclo}', [ApixController::class, 'getIngresante']);

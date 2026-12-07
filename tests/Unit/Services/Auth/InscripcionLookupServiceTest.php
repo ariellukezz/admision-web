@@ -137,4 +137,44 @@ class InscripcionLookupServiceTest extends TestCase
 
         $this->assertSame($results, $response);
     }
+
+    public function test_verifies_each_document_for_the_requested_process(): void
+    {
+        $documents = ['61279694', '12345678'];
+        $query = Mockery::mock(Builder::class);
+
+        DB::shouldReceive('table')
+            ->once()
+            ->with('inscripciones as ins')
+            ->andReturn($query);
+
+        $query->shouldReceive('join')
+            ->once()
+            ->with('postulante as pos', 'ins.id_postulante', '=', 'pos.id')
+            ->andReturnSelf();
+        $query->shouldReceive('where')
+            ->once()
+            ->with('ins.id_proceso', 2026)
+            ->andReturnSelf();
+        $query->shouldReceive('where')
+            ->once()
+            ->with('ins.estado', 0)
+            ->andReturnSelf();
+        $query->shouldReceive('whereIn')
+            ->once()
+            ->with('pos.nro_doc', $documents)
+            ->andReturnSelf();
+        $query->shouldReceive('pluck')
+            ->once()
+            ->with('pos.nro_doc')
+            ->andReturn(collect(['61279694']));
+
+        $response = app(InscripcionLookupService::class)
+            ->verificarInscritosEnLote(2026, $documents);
+
+        $this->assertSame([
+            ['dni' => '61279694', 'estado' => 1],
+            ['dni' => '12345678', 'estado' => 0],
+        ], $response);
+    }
 }
