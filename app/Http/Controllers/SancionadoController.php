@@ -7,22 +7,55 @@ use App\Models\Sancionado;
 use App\Exports\TablaGenericaExport;
 use Excel;
 use DB;
+use Illuminate\Http\Client\HttpClientException;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 class SancionadoController extends Controller
 {
     public function getSancionado($dni, $proceso) {
+        try {
+            $response = Http::acceptJson()
+                ->timeout(5)
+                ->get('https://test-admision.unap.edu.pe/service_observados/api/v1/observaciones/dni/'.rawurlencode($dni))
+                ->throw();
 
-        $sancionado = Sancionado::where('dni', $dni)->where('id_proceso', $proceso)->first();
+            $data = $response->json();
+            if (!is_array($data) || !is_bool($data['es_observado'] ?? null)) {
+                Log::warning('El servicio de observados devolvió una respuesta inválida.');
+                return $this->getSancionadoFromTable($dni, $proceso);
+            }
 
-        if($sancionado){
-            $this->response['estado'] = true;
-            $this->response['datos'] = $sancionado;
-            return response()->json($this->response, 200);
-          } else {
-            $this->response['estado'] = false;
-            return response()->json($this->response, 201);
-          }
+            if (!$data['es_observado']) {
+                return response()->json(['estado' => false, 'datos' => null], 201);
+            }
 
+            $observados = $data['observados'] ?? [];
+            $datos = is_array($observados) && !empty($observados)
+                ? $observados[0]
+                : $data;
+
+            return response()->json(['estado' => true, 'datos' => $datos], 200);
+        } catch (HttpClientException $exception) {
+            Log::warning('Servicio de observados no disponible; se consultará la tabla sancionados.', [
+                'exception_class' => get_class($exception),
+            ]);
+
+            return $this->getSancionadoFromTable($dni, $proceso);
+        }
+    }
+
+    private function getSancionadoFromTable($dni, $proceso)
+    {
+        $sancionado = Sancionado::where('dni', $dni)
+            ->where('id_proceso', $proceso)
+            ->first();
+
+        if ($sancionado) {
+            return response()->json(['estado' => true, 'datos' => $sancionado], 200);
+        }
+
+        return response()->json(['estado' => false, 'datos' => null], 201);
     }
 
 
