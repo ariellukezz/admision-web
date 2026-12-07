@@ -421,6 +421,10 @@ Route::prefix('admin')->middleware('auth','admin')->group(function () {
     Route::get('/get-programas-proceso',[ProgramaProcesoController::class, 'getProgramaProceso']);
 
 
+    //CEPREUNA
+    Route::get('/cepreuna-estudiantes', fn () => Inertia::render('Admin/Cepreuna/Index'))->name('admin-cepreuna-estudiantes');
+    Route::get('/cepreuna/counts', [CepreController::class, 'getCountsCepre'])->name('admin-cepreuna-counts');
+
     //OBSERVADOS
     Route::get('/observados', fn () => Inertia::render('Admin/Observados/index'))->name('admin-observados');
     Route::post('/get-observados-lista', [SancionadoController::class, 'getObservadosLista']);

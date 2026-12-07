@@ -8,7 +8,30 @@ use DB;
 
 class CepreController extends Controller
 {
-    
+    public function getCountsCepre()
+    {
+        try {
+            $response = Http::withHeaders([
+                'Authorization' => 'cepreuna_v1_api',
+                'Content-Type' => 'application/json',
+            ])->get('https://sistemas.cepreuna.edu.pe/api/v1/counts');
+
+            if (!$response->successful()) {
+                return response()->json([
+                    'estado' => false,
+                    'mensaje' => 'No se pudo obtener los conteos de CEPREUNA.',
+                ], $response->status());
+            }
+
+            return response()->json($response->json(), 200);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'estado' => false,
+                'mensaje' => 'Error al consultar CEPREUNA: ' . $e->getMessage(),
+            ], 500);
+        }
+    }
+
     public function getParticipanteCepre($dni)
     {
         $client = new Client();
@@ -34,7 +57,10 @@ class CepreController extends Controller
             }
 
         } catch (\Exception $e) {
-            dd($e->getMessage());
+            return response()->json([
+                'estado' => false,
+                'mensaje' => 'Error al consultar al participante: ' . $e->getMessage(),
+            ], 500);
         }
     }
 

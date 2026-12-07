@@ -106,6 +106,7 @@
                 <Link :href="route(child.route)">
                   <span class="child-dot"></span>
                   <span class="child-text">{{ child.label }}</span>
+                  <a-badge v-if="child.key === 'estudiantecepre' && cePreCount !== null" :count="cePreCount" :overflow-count="9999" style="margin-left: 6px;" />
                 </Link>
               </a-menu-item>
             </a-sub-menu>
@@ -251,7 +252,7 @@ const menuItems = [
       { key: 'observados', icon: SettingFilled, label: 'Observados', route: 'admin-observados' },
       { key: 'observadosv2', icon: SettingFilled, label: 'Observados v2', route: 'adminv2.observados' },
       { key: 'estudiantes', icon: SettingFilled, label: 'Estudiantes', route: 'admin-observados' },
-      { key: 'estudiantecepre', icon: SettingFilled, label: 'Est. Cepreuna', route: 'admin-observados' },
+      { key: 'estudiantecepre', icon: SettingFilled, label: 'Est. Cepreuna', route: 'admin-cepreuna-estudiantes' },
     ]
   },
   {
@@ -383,7 +384,6 @@ const cambiarProceso = async () => {
     location.reload();
   }
 }
-
 watch(proceso, (newVal, oldVal) => {
     cambiarProceso();
 })
