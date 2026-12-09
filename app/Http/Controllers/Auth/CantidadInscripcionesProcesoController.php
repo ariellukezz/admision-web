@@ -5,20 +5,21 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Services\Auth\InscripcionLookupService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class CantidadInscripcionesProcesoController extends Controller
 {
     public function __invoke(
-        int $id_proceso,
+        Request $request,
         InscripcionLookupService $inscripcionLookup
     ): JsonResponse {
-        if ($id_proceso < 1) {
-            return response()->json([
-                'message' => 'El proceso no es válido.',
-            ], 422);
-        }
+        $validated = $request->validate([
+            'id_proceso' => ['required', 'integer', 'min:1'],
+        ]);
 
-        $cantidad = $inscripcionLookup->contarPorProceso($id_proceso);
+        $idProceso = (int) $validated['id_proceso'];
+
+        $cantidad = $inscripcionLookup->contarPorProceso($idProceso);
 
         if ($cantidad === null) {
             return response()->json([
