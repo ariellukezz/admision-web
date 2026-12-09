@@ -15,7 +15,7 @@ class InscripcionLookupService
             ->where('ins.estado', 0)
             ->where('pos.nro_doc', $numeroDocumento)
             ->exists();
-    } 
+    }
 
     /**
      * @param array<int, string> $numerosDocumento
@@ -83,5 +83,22 @@ class InscripcionLookupService
             ],
             $numerosDocumento
         );
+    }
+
+    public function contarPorProceso(int $idProceso): array
+    {
+        $preinscritos = DB::table('pre_inscripcion')
+            ->where('id_proceso', $idProceso)
+            ->count();
+
+        $inscritos = DB::table('inscripciones')
+            ->where('id_proceso', $idProceso)
+            ->where('estado', 0)
+            ->count();
+
+        return [
+            'pre_inscritos' => (int) $preinscritos,
+            'inscritos' => (int) $inscritos,
+        ];
     }
 }
