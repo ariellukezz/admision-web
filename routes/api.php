@@ -27,6 +27,7 @@ use App\Http\Controllers\Auth\VerificarCodigoModularCepreController;
 use App\Http\Controllers\Auth\VerificarInscripcionesLoteController;
 use App\Http\Controllers\Auth\ConsultaIngresantesController;
 use App\Http\Controllers\Auth\CantidadInscripcionesProcesoController;
+use App\Http\Controllers\Auth\CambiosColegioCepreController;
 
 // Health Check (sin auth)
 Route::get('/health', HealthCheckController::class);
@@ -54,7 +55,10 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/v1/select-programas-admision', [ApixController::class, 'getSelectProgramasAdmision']);
     Route::get('/v1/inscripciones/cantidad/{id_proceso}', CantidadInscripcionesProcesoController::class)
         ->name('api.v1.inscripciones.cantidad');
+    Route::get('/v1/inscripciones/cambios-colegio/{id_proceso}', CambiosColegioCepreController::class)
+        ->name('api.v1.inscripciones.cambios-colegio');
 });
+
 Route::middleware('throttle:50,1')->post('/v1/postulante-cepre-inscrito', [CepreController::class, 'getVerInscripcion']);
 
 //Route::get('/get-ingresantes/{dni}/{anio}/{ciclo}', [ApixController::class, 'getIngresante']);

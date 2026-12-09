@@ -71,4 +71,163 @@ class CepreColegioVerificationService
 
         return $resultado;
     }
+
+    /**
+     * Lista los preinscritos cuyo código modular vinculado difiere de colegio_cepre.
+     * Solo considera procesos CEPRE y no modifica registros.
+     *
+     * @return array<int, array{dni: string, cod_modular_admision: ?string, cod_modular_cepre: ?string}>|null
+     */
+    public function listarCambiosColegioPorProceso(int $idProceso): ?array
+    {
+        $esProcesoCepre = DB::table('procesos as proceso')
+            ->join('modalidad_proceso as modalidad', 'modalidad.id', '=', 'proceso.id_modalidad_proceso')
+            ->where('proceso.id', $idProceso)
+            ->where(function ($query) {
+                $query->where('modalidad.nombre', 'LIKE', '%CEPRE%')
+                    ->orWhere('proceso.nombre', 'LIKE', '%CEPRE%');
+            })
+            ->exists();
+
+        if (! $esProcesoCepre) {
+            return null;
+        }
+
+        $preinscritos = DB::table('pre_inscripcion as pre')
+            ->join('postulante as pos', 'pos.id', '=', 'pre.id_postulante')
+            ->leftJoin('colegios as col', 'col.id', '=', 'pos.id_colegio')
+            ->where('pre.id_proceso', $idProceso)
+            ->select(
+                'pos.nro_doc as dni',
+                'pos.colegio_cepre',
+                'col.cod_modular as cod_modular_vinculado'
+            )
+            ->distinct()
+            ->orderBy('pos.primer_apellido')
+            ->orderBy('pos.nombres')
+            ->get();
+
+        $cambios = [];
+
+        foreach ($preinscritos as $preinscrito) {
+            $codigoVinculado = trim((string) ($preinscrito->cod_modular_vinculado ?? ''));
+            $codigoCepre = trim((string) ($preinscrito->colegio_cepre ?? ''));
+
+            if ($codigoVinculado === $codigoCepre) {
+                continue;
+            }
+
+            $cambios[] = [
+                'dni' => (string) $preinscrito->dni,
+                'cod_modular_admision' => $codigoVinculado !== '' ? $codigoVinculado : null,
+                'cod_modular_cepre' => $codigoCepre !== '' ? $codigoCepre : null,
+            ];
+        }
+
+        return $cambios;
+    }
+
+    /**
+     * Actualiza colegio_cepre sin crear columnas ni migraciones.
+     *
+     * @return array{proceso_aceptado: bool, modo: string, procesados: int, actualizados: int, sin_codigo: int, errores: int}|null
+     */
+    public function sincronizarColegiosPorProceso(int $idProceso, string $modo = 'todos'): ?array
+    {
+        $esProcesoCepre = DB::table('procesos as proceso')
+            ->join('modalidad_proceso as modalidad', 'modalidad.id', '=', 'proceso.id_modalidad_proceso')
+            ->where('proceso.id', $idProceso)
+            ->where(function ($query) {
+                $query->where('modalidad.nombre', 'LIKE', '%CEPRE%')
+                    ->orWhere('proceso.nombre', 'LIKE', '%CEPRE%');
+            })
+            ->exists();
+
+        if (! $esProcesoCepre) {
+            return null;
+        }
+
+        $modo = $modo === 'faltantes' ? 'faltantes' : 'todos';
+
+        $query = DB::table('pre_inscripcion as pre')
+            ->join('postulante as pos', 'pos.id', '=', 'pre.id_postulante')
+            ->where('pre.id_proceso', $idProceso)
+            ->select('pos.id', 'pos.nro_doc')
+            ->distinct();
+
+        if ($modo === 'faltantes') {
+            $query->where(function ($query) {
+                $query->whereNull('pos.colegio_cepre')
+                    ->orWhere('pos.colegio_cepre', '');
+            });
+        }
+
+        $preinscritos = $query->get();
+        $procesados = 0;
+        $actualizados = 0;
+        $sinCodigo = 0;
+        $errores = 0;
+
+        foreach ($preinscritos as $preinscrito) {
+            $procesados++;
+
+            try {
+                $respuesta = Http::acceptJson()
+                    ->withHeaders(['Authorization' => $this->obtenerTokenCepre()] )
+                    ->timeout(8)
+                    ->get($this->obtenerUrlCepre().'/'.rawurlencode((string) $preinscrito->nro_doc))
+                    ->throw();
+
+                $respuestaJson = $respuesta->json();
+                $registros = is_array($respuestaJson)
+                    ? (array_is_list($respuestaJson) ? $respuestaJson : [$respuestaJson])
+                    : [];
+
+                $codigoCepre = null;
+                foreach ($registros as $registro) {
+                    if (is_array($registro) && isset($registro['cod_modular']) && is_scalar($registro['cod_modular'])) {
+                        $codigo = trim((string) $registro['cod_modular']);
+                        if ($codigo !== '') {
+                            $codigoCepre = $codigo;
+                            break;
+                        }
+                    }
+                }
+
+                if ($codigoCepre === null) {
+                    $sinCodigo++;
+                    continue;
+                }
+
+                $filas = DB::table('postulante')
+                    ->where('id', $preinscrito->id)
+                    ->update(['colegio_cepre' => mb_substr($codigoCepre, 0, 10)]);
+
+                $actualizados += $filas;
+            } catch (HttpClientException) {
+                $errores++;
+            } catch (\Throwable) {
+                $errores++;
+            }
+        }
+
+        return [
+            'proceso_aceptado' => true,
+            'modo' => $modo,
+            'procesados' => $procesados,
+            'actualizados' => $actualizados,
+            'sin_codigo' => $sinCodigo,
+            'errores' => $errores,
+        ];
+    }
+
+    private function obtenerUrlCepre(): string
+    {
+        return rtrim((string) config('services.cepreuna.base_url'), '/');
+    }
+
+    private function obtenerTokenCepre(): string
+    {
+        return (string) config('services.cepreuna.token');
+    }
 }

@@ -7,7 +7,10 @@
         <h1>Estudiantes CEPREUNA</h1>
         <p>Resumen de sincronización y habilitados</p>
       </div>
-      <a-button @click="cargarConteos" :loading="loading">Actualizar</a-button>
+      <div class="header-actions">
+        <a-button @click="cargarConteos" :loading="loading">Actualizar</a-button>
+        <a-button type="primary" :loading="sincronizando" @click="abrirSincronizacion">Sincronizar colegios</a-button>
+      </div>
     </div>
 
     <a-alert v-if="error" :message="error" type="error" show-icon class="cepre-alert" />
@@ -33,6 +36,19 @@
         </a-card>
       </a-col>
     </a-row>
+
+    <a-card title="Cambios de colegio detectados" :bordered="false" class="cepre-search">
+      <template #extra>
+        <a-button size="small" :loading="cargandoCambios" @click="cargarCambios">Actualizar lista</a-button>
+      </template>
+      <a-table
+        :columns="columnsCambios"
+        :data-source="cambios"
+        :pagination="{ pageSize: 10 }"
+        size="small"
+        :scroll="{ x: 700 }"
+      />
+    </a-card>
 
     <a-card title="Consultar participante por DNI" :bordered="false" class="cepre-search">
       <div class="search-row">
@@ -101,6 +117,32 @@
         </div>
       </div>
     </a-modal>
+
+    <a-modal
+      v-model:visible="modalSincronizacionVisible"
+      title="Sincronizar colegios CEPREUNA"
+      :footer="null"
+      :centered="true"
+      :width="600"
+      :style="{ maxWidth: 'calc(100vw - 24px)' }"
+      wrap-class-name="cepre-sincronizacion-modal"
+    >
+      <a-radio-group v-model:value="modoSincronizacion" class="sync-options">
+        <a-radio value="todos">
+          Todos los postulantes preinscritos del proceso
+        </a-radio>
+        <a-radio value="faltantes">
+          Solo postulantes sin colegio CEPRE actualizado
+        </a-radio>
+      </a-radio-group>
+      <p class="sync-description">Se utilizará el proceso asignado al usuario actual.</p>
+      <div class="sincronizacion-actions">
+        <a-button @click="cerrarSincronizacion">Cancelar</a-button>
+        <a-button type="primary" :loading="sincronizando" @click="sincronizarColegios">
+          Sincronizar
+        </a-button>
+      </div>
+    </a-modal>
   </div>
 </AuthenticatedLayout>
 </template>
@@ -110,19 +152,25 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head } from '@inertiajs/vue3';
 import axios from 'axios';
 import { computed, onMounted, ref } from 'vue';
+import { message } from 'ant-design-vue';
 
 const loading = ref(false);
 const buscando = ref(false);
+const cargandoCambios = ref(false);
+const sincronizando = ref(false);
 const error = ref('');
 const dni = ref('');
 const participante = ref(null);
 const modalParticipanteVisible = ref(false);
+const modalSincronizacionVisible = ref(false);
 const tituloModalParticipante = computed(() => participante.value
   ? `Participante: ${participante.value.nro_documento}`
   : 'Participante CEPREUNA');
 const mensajeParticipante = ref('');
 const mensajeTipo = ref('info');
 const conteos = ref({ total: {}, sedes: [], areas: [] });
+const cambios = ref([]);
+const modoSincronizacion = ref('todos');
 
 const sedes = computed(() => conteos.value.sedes || []);
 const areas = computed(() => conteos.value.areas || []);
@@ -153,6 +201,12 @@ const columnsAreas = [
   { title: 'Pendientes', dataIndex: 'pendientes_sincronizacion', align: 'center', width: 100 },
 ];
 
+const columnsCambios = [
+  { title: 'DNI', dataIndex: 'dni', fixed: 'left', width: 120 },
+  { title: 'Código modular admisión', dataIndex: 'cod_modular_admision', align: 'center', width: 180 },
+  { title: 'Código modular CEPRE', dataIndex: 'cod_modular_cepre', align: 'center', width: 180 },
+];
+
 const cargarConteos = async () => {
   loading.value = true;
   error.value = '';
@@ -163,6 +217,18 @@ const cargarConteos = async () => {
     error.value = e.response?.data?.mensaje || 'No se pudo cargar la información de CEPREUNA.';
   } finally {
     loading.value = false;
+  }
+};
+
+const cargarCambios = async () => {
+  cargandoCambios.value = true;
+  try {
+    const response = await axios.get('/admin/cepreuna/cambios-colegios');
+    cambios.value = response.data;
+  } catch (e) {
+    message.error(e.response?.data?.mensaje || e.response?.data?.message || 'Error al cargar los cambios de colegio.');
+  } finally {
+    cargandoCambios.value = false;
   }
 };
 
@@ -196,7 +262,33 @@ const buscarParticipante = async () => {
   }
 };
 
-onMounted(cargarConteos);
+const abrirSincronizacion = () => {
+  modalSincronizacionVisible.value = true;
+};
+
+const cerrarSincronizacion = () => {
+  modalSincronizacionVisible.value = false;
+};
+
+const sincronizarColegios = async () => {
+  sincronizando.value = true;
+  try {
+    const response = await axios.post('/admin/cepreuna/sincronizar-colegios', { modo: modoSincronizacion.value });
+    const resultado = response.data;
+    cerrarSincronizacion();
+    await Promise.all([cargarConteos(), cargarCambios()]);
+    message.success(`Sincronización realizada: ${resultado.actualizados || 0} actualizado(s), ${resultado.sin_codigo || 0} sin código, ${resultado.errores || 0} error(es).`);
+  } catch (e) {
+    message.error(e.response?.data?.mensaje || e.response?.data?.message || 'Error al sincronizar los colegios.');
+  } finally {
+    sincronizando.value = false;
+  }
+};
+
+onMounted(() => {
+  cargarConteos();
+  cargarCambios();
+});
 </script>
 
 <style scoped>
@@ -204,6 +296,7 @@ onMounted(cargarConteos);
 .cepre-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
 .cepre-header h1 { margin: 0; font-size: 1.35rem; font-weight: 700; }
 .cepre-header p { margin: 2px 0 0; color: #64748b; }
+.header-actions { display: flex; gap: 8px; }
 .cepre-alert { margin-bottom: 12px; }
 .cepre-card { border-radius: 10px; box-shadow: 0 2px 10px rgba(15,23,42,.06); }
 .cepre-card-label { color: #64748b; font-size: .86rem; }
@@ -230,6 +323,11 @@ onMounted(cargarConteos);
 .participant-photo { max-width: 100%; max-height: 430px; width: auto; height: auto; object-fit: contain; border-radius: 6px; }
 .document-preview-container { height: 380px; background: #f8fafc; }
 .constancia-frame { width: 100%; height: 100%; border: 0; }
+.sincronizacion-content { padding: 24px; text-align: center; }
+.sincronizacion-actions { margin-top: 16px; display: flex; justify-content: center; gap: 8px; }
+.cancel-button { background: #f5222d; color: white; }
+.sync-options { margin-top: 16px; }
+.sync-description { margin-top: 8px; color: #64748b; font-size: .85rem; }
 @media (max-width: 900px) {
   .participant-grid { grid-template-columns: 1fr; }
   .participant-modal-info { grid-template-columns: 1fr 1fr; }

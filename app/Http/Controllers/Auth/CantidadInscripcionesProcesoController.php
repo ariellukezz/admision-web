@@ -18,8 +18,14 @@ class CantidadInscripcionesProcesoController extends Controller
             ], 422);
         }
 
-        return response()->json([
-            'data' => $inscripcionLookup->contarPorProceso($id_proceso),
-        ]);
+        $cantidad = $inscripcionLookup->contarPorProceso($id_proceso);
+
+        if ($cantidad === null) {
+            return response()->json([
+                'message' => 'El proceso no corresponde a CEPREUNA.',
+            ], 404);
+        }
+
+        return response()->json($cantidad);
     }
 }

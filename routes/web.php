@@ -424,6 +424,17 @@ Route::prefix('admin')->middleware('auth','admin')->group(function () {
     //CEPREUNA
     Route::get('/cepreuna-estudiantes', fn () => Inertia::render('Admin/Cepreuna/Index'))->name('admin-cepreuna-estudiantes');
     Route::get('/cepreuna/counts', [CepreController::class, 'getCountsCepre'])->name('admin-cepreuna-counts');
+    Route::get('/cepreuna/cambios-colegios', function (\App\Services\Auth\CepreColegioVerificationService $cepreVerification) {
+        $idProceso = (int) auth()->user()->id_proceso;
+        $resultado = $cepreVerification->listarCambiosColegioPorProceso($idProceso);
+
+        if ($resultado === null) {
+            return response()->json(['message' => 'El proceso asignado no corresponde a CEPRE.'], 404);
+        }
+
+        return response()->json($resultado);
+    });
+    Route::post('/cepreuna/sincronizar-colegios', \App\Http\Controllers\Auth\SincronizarColegioCepreController::class);
 
     //OBSERVADOS
     Route::get('/observados', fn () => Inertia::render('Admin/Observados/index'))->name('admin-observados');
@@ -615,8 +626,7 @@ Route::prefix('admin')->middleware('auth','admin')->group(function () {
     Route::post('/smtp-accounts', [SmtpAccountController::class, 'store']);
     Route::put('/smtp-accounts/{id}', [SmtpAccountController::class, 'update']);
     Route::delete('/smtp-accounts/{id}', [SmtpAccountController::class, 'destroy']);
-    Route::post('/smtp-accounts/{id}/toggle', [SmtpAccountController::class, 'toggle']);
-    Route::post('/smtp-accounts/{id}/default', [SmtpAccountController::class, 'setDefault']);
+    Route::post('/smtp-accounts/{id}/toggle', [SmtpAccountController::class, 'setDefault']);
     Route::post('/smtp-accounts/{id}/test', [SmtpAccountController::class, 'testEmail']);
 
     // ── Settings ─────────────────────────────────────────
@@ -1122,7 +1132,6 @@ Route::prefix('postulante')->name('postulante.')->middleware('auth')->group(func
     Route::get('/mis-procesos', [PostulanteRegistroController::class, 'getMisProcesos'])->name('mis-procesos');
     Route::post('/seleccionar-proceso', [PostulanteRegistroController::class, 'seleccionarProceso'])->name('seleccionar-proceso');
 });
-
 require __DIR__.'/auth.php';
 require __DIR__.'/segundas.php';
 require __DIR__.'/adminv2.php';

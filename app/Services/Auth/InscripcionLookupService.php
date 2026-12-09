@@ -85,8 +85,21 @@ class InscripcionLookupService
         );
     }
 
-    public function contarPorProceso(int $idProceso): array
+    public function contarPorProceso(int $idProceso): ?array
     {
+        $esProcesoCepreuna = DB::table('procesos as proceso')
+            ->join('modalidad_proceso as modalidad', 'modalidad.id', '=', 'proceso.id_modalidad_proceso')
+            ->where('proceso.id', $idProceso)
+            ->where(function ($query) {
+                $query->where('modalidad.nombre', 'LIKE', '%CEPREUNA%')
+                    ->orWhere('proceso.nombre', 'LIKE', '%CEPREUNA%');
+            })
+            ->exists();
+
+        if (! $esProcesoCepreuna) {
+            return null;
+        }
+
         $preinscritos = DB::table('pre_inscripcion')
             ->where('id_proceso', $idProceso)
             ->count();
