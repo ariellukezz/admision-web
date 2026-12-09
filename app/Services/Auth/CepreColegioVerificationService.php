@@ -93,19 +93,27 @@ class CepreColegioVerificationService
             return null;
         }
 
-        $preinscritos = DB::table('pre_inscripcion as pre')
-            ->join('postulante as pos', 'pos.id', '=', 'pre.id_postulante')
-            ->leftJoin('colegios as col', 'col.id', '=', 'pos.id_colegio')
-            ->where('pre.id_proceso', $idProceso)
-            ->select(
-                'pos.nro_doc as dni',
-                'pos.colegio_cepre',
-                'col.cod_modular as cod_modular_vinculado'
-            )
-            ->distinct()
-            ->orderBy('pos.primer_apellido')
-            ->orderBy('pos.nombres')
-            ->get();
+        $preinscritos = collect();
+
+        try {
+            $preinscritos = DB::table('pre_inscripcion as pre')
+                ->join('postulante as pos', 'pos.id', '=', 'pre.id_postulante')
+                ->leftJoin('colegios as col', 'col.id', '=', 'pos.id_colegio')
+                ->where('pre.id_proceso', $idProceso)
+                ->select(
+                    'pos.nro_doc as dni',
+                    'pos.colegio_cepre',
+                    'col.cod_modular as cod_modular_vinculado'
+                )
+                ->distinct()
+                ->get();
+        } catch (\Throwable $exception) {
+            Log::error('No se pudo listar los cambios de colegio CEPRE.', [
+                'id_proceso' => $idProceso,
+                'exception' => $exception->getMessage(),
+            ]);
+            throw new HttpException(502, 'No se pudo consultar los cambios de colegio.');
+        }
 
         $cambios = [];
 
@@ -167,16 +175,39 @@ class CepreColegioVerificationService
         $actualizados = 0;
         $sinCodigo = 0;
         $errores = 0;
+        $limitados = 0;
 
         foreach ($preinscritos as $preinscrito) {
             $procesados++;
 
             try {
-                $respuesta = Http::acceptJson()
-                    ->withHeaders(['Authorization' => $this->obtenerTokenCepre()] )
-                    ->timeout(8)
-                    ->get($this->obtenerUrlCepre().'/'.rawurlencode((string) $preinscrito->nro_doc))
-                    ->throw();
+                $respuesta = null;
+
+                for ($intento = 1; $intento <= 3; $intento++) {
+                    $respuesta = Http::acceptJson()
+                        ->withHeaders(['Authorization' => $this->obtenerTokenCepre()])
+                        ->timeout(8)
+                        ->get($this->obtenerUrlCepre().'/'.rawurlencode((string) $preinscrito->nro_doc));
+
+                    if ($respuesta->status() !== 429) {
+                        break;
+                    }
+
+                    $limitados++;
+                    if ($intento < 3) {
+                        usleep(750000 * $intento);
+                    }
+                }
+
+                if ($respuesta === null || $respuesta->status() === 429) {
+                    $errores++;
+                    continue;
+                }
+
+                if (!$respuesta->successful()) {
+                    $errores++;
+                    continue;
+                }
 
                 $respuestaJson = $respuesta->json();
                 $registros = is_array($respuestaJson)
@@ -204,6 +235,8 @@ class CepreColegioVerificationService
                     ->update(['colegio_cepre' => mb_substr($codigoCepre, 0, 10)]);
 
                 $actualizados += $filas;
+
+                usleep(100000);
             } catch (HttpClientException) {
                 $errores++;
             } catch (\Throwable) {
@@ -218,6 +251,7 @@ class CepreColegioVerificationService
             'actualizados' => $actualizados,
             'sin_codigo' => $sinCodigo,
             'errores' => $errores,
+            'limitados' => $limitados,
         ];
     }
 

@@ -277,7 +277,7 @@ const sincronizarColegios = async () => {
     const resultado = response.data;
     cerrarSincronizacion();
     await Promise.all([cargarConteos(), cargarCambios()]);
-    message.success(`Sincronización realizada: ${resultado.actualizados || 0} actualizado(s), ${resultado.sin_codigo || 0} sin código, ${resultado.errores || 0} error(es).`);
+    message.success(`Sincronización realizada: ${resultado.actualizados || 0} actualizado(s), ${resultado.sin_codigo || 0} sin código, ${resultado.limitados || 0} limitado(s), ${resultado.errores || 0} error(es).`);
   } catch (e) {
     message.error(e.response?.data?.mensaje || e.response?.data?.message || 'Error al sincronizar los colegios.');
   } finally {

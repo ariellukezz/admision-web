@@ -4,17 +4,28 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use GuzzleHttp\Client;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Cache;
 use DB;
 
 class CepreController extends Controller
 {
     public function getCountsCepre()
     {
+        $cacheKey = 'cepreuna:counts';
+        $cached = Cache::get($cacheKey);
+
         try {
-            $response = Http::withHeaders([
-                'Authorization' => 'cepreuna_v1_api',
-                'Content-Type' => 'application/json',
-            ])->get('https://sistemas.cepreuna.edu.pe/api/v1/counts');
+            $response = Http::acceptJson()
+                ->withHeaders([
+                    'Authorization' => 'cepreuna_v1_api',
+                    'Content-Type' => 'application/json',
+                ])
+                ->timeout(8)
+                ->get('https://sistemas.cepreuna.edu.pe/api/v1/counts');
+
+            if ($response->status() === 429 && is_array($cached)) {
+                return response()->json($cached, 200);
+            }
 
             if (!$response->successful()) {
                 return response()->json([
@@ -23,8 +34,17 @@ class CepreController extends Controller
                 ], $response->status());
             }
 
-            return response()->json($response->json(), 200);
+            $counts = $response->json();
+            if (is_array($counts)) {
+                Cache::put($cacheKey, $counts, now()->addMinutes(10));
+            }
+
+            return response()->json($counts, 200);
         } catch (\Throwable $e) {
+            if (is_array($cached)) {
+                return response()->json($cached, 200);
+            }
+
             return response()->json([
                 'estado' => false,
                 'mensaje' => 'Error al consultar CEPREUNA: ' . $e->getMessage(),
