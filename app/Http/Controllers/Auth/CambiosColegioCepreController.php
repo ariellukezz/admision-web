@@ -5,20 +5,20 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Services\Auth\CepreColegioVerificationService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class CambiosColegioCepreController extends Controller
 {
     public function __invoke(
-        int $id_proceso,
+        Request $request,
         CepreColegioVerificationService $cepreVerification
     ): JsonResponse {
-        if ($id_proceso < 1) {
-            return response()->json([
-                'message' => 'El proceso no es válido.',
-            ], 422);
-        }
+        $validated = $request->validate([
+            'id_proceso' => ['required', 'integer', 'min:1'],
+        ]);
 
-        $resultado = $cepreVerification->listarCambiosColegioPorProceso($id_proceso);
+        $idProceso = (int) $validated['id_proceso'];
+        $resultado = $cepreVerification->listarCambiosColegioPorProceso($idProceso);
 
         if ($resultado === null) {
             return response()->json([

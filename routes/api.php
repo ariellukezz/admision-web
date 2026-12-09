@@ -55,7 +55,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/v1/select-programas-admision', [ApixController::class, 'getSelectProgramasAdmision']);
     Route::post('/v1/inscripciones/cantidad', CantidadInscripcionesProcesoController::class)
         ->name('api.v1.inscripciones.cantidad');
-    Route::get('/v1/inscripciones/cambios-colegio/{id_proceso}', CambiosColegioCepreController::class)
+    Route::post('/v1/inscripciones/cambios-colegio', CambiosColegioCepreController::class)
         ->name('api.v1.inscripciones.cambios-colegio');
 });
 
