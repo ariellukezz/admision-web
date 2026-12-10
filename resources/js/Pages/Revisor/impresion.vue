@@ -3,8 +3,6 @@
     <AuthenticatedLayout title="Revision documentos">
         <div class="page-wrapper">
 
-            <!-- SEARCH BAR -->
-             
             <div class="search-section">
                 <a-auto-complete
                     v-model:value="dniseleccionado"
@@ -143,9 +141,14 @@
                             <div class="card-header">Fotos</div>
                             <div class="image-grid">
                                 <div class="image-box">
-                                    <img v-if="foto_postulante" :src="baseUrl+'/'+foto_postulante" @error="e => e.target.src = baseUrl+'/fotos/postulantex.jpg'"/>
+                                    <img v-if="foto_inscripcion" :src="foto_inscripcion" @error="e => e.target.src = baseUrl+'/fotos/postulantex.jpg'"/>
                                     <img v-else :src="baseUrl+'/fotos/postulantex.jpg'"/>
-                                    <span class="image-label">Foto Registro</span>
+                                    <span class="image-label">Foto de Inscripción</span>
+                                </div>
+                                <div class="image-box">
+                                    <img v-if="foto_reniec" :src="baseUrl+'/'+foto_reniec" @error="e => e.target.src = baseUrl+'/fotos/postulantex.jpg'"/>
+                                    <img v-else :src="baseUrl+'/fotos/postulantex.jpg'"/>
+                                    <span class="image-label">Foto RENIEC</span>
                                 </div>
                             </div>
                         </div>
@@ -261,19 +264,43 @@
 </template>
 
 <script setup>
-import { Head } from '@inertiajs/vue3';
+import { Head, usePage } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/LayoutDocente.vue'
 import {ref, watch} from 'vue'
+import axios from 'axios'
+import { fetchPhoto } from '@/services/api'
 import dayjs from 'dayjs';
 import { format } from 'date-fns';
 import { notification } from 'ant-design-vue';
 import Vouchers from './components/voucherBN.vue'
 
 const baseUrl = window.location.origin;
-const foto_postulante = ref(null);
+const page = usePage();
+const foto_inscripcion = ref(null);
+const foto_reniec = ref(null);
 const huellaD_postulante = ref(null);
 const huellaI_postulante = ref(null);
 const loading = ref(false);
+let fotosPreparadas = false;
+
+const prepararFotos = async () => {
+    if (fotosPreparadas) return true;
+    try {
+        const keyError = sessionStorage.getItem('fotos_key_error');
+        if (keyError) throw new Error(keyError);
+        const { data } = await axios.get('/revisor/fotos-api-token');
+        if (Number(page.props.auth?.user?.id_rol) === 2 && !Number(data.id_proceso)) {
+            throw new Error('Tu usuario no tiene un proceso asignado en Admisión. Selecciona el proceso y vuelve a iniciar sesión.');
+        }
+        sessionStorage.setItem('fotos_api_token', data.token);
+        fotosPreparadas = true;
+        return true;
+    } catch (error) {
+        sessionStorage.removeItem('fotos_api_token');
+        notification.error({ message: 'No se pudo habilitar el acceso a fotos', description: error.response?.data?.error || error.message });
+        return false;
+    }
+};
 
 const doc = ref({id:null, codigo: "" });
 const openModal = ref(false);
@@ -401,7 +428,24 @@ const getPostulantesByDni = async () => {
     postulante.value.id_proceso = res.data.datos.id_proceso;
     postulante.value.id_modalidad = res.data.datos.id_modalidad;
     postulante.value.dni_temp = res.data.datos.dni;
-    foto_postulante.value = res.data.foto;
+    const fotoLocal = res.data.foto_inscripcion
+        ? `${baseUrl}/${res.data.foto_inscripcion}?v=${Date.now()}`
+        : null;
+    foto_inscripcion.value = null;
+    if (await prepararFotos()) {
+        try {
+            foto_inscripcion.value = await fetchPhoto(`/fotos/jpg/${encodeURIComponent(dniseleccionado.value)}`);
+        } catch (error) {
+            foto_inscripcion.value = fotoLocal;
+            notification.warning({ message: 'No se pudo cargar la foto del servicio', description: error.response?.data?.error || error.message });
+        }
+    } else {
+        foto_inscripcion.value = fotoLocal;
+    }
+    foto_reniec.value = res.data.foto_reniec
+        || (res.data.datos?.postulante_foto
+            ? `${res.data.datos.postulante_foto}?v=${Date.now()}`
+            : null);
     huellaD_postulante.value = res.data.huellaD;
     huellaI_postulante.value = res.data.huellaI;
 
@@ -523,17 +567,20 @@ let timeout;
 watch(dniseleccionado, (newValue, oldValue) => {
     clearTimeout(timeout);
     timeout = setTimeout(async () => {
-        if(dniseleccionado.value && dniseleccionado.value.length === 8 && /^[0-9]+$/.test(dniseleccionado.value)){
-            loading.value = true;
-            await Promise.all([
-                getPreinscripciones(),
-                getInscripciones(),
-                getPostulantesByDni(),
-                getDocumentos(),
-                getAnteriores()
-            ]);
-            loading.value = false;
+        loading.value = false;
+        if (!dniseleccionado.value || dniseleccionado.value.length !== 8 || !/^[0-9]+$/.test(dniseleccionado.value)) {
+            return;
         }
+
+        loading.value = true;
+        await Promise.allSettled([
+            getPreinscripciones(),
+            getInscripciones(),
+            getPostulantesByDni(),
+            getDocumentos(),
+            getAnteriores()
+        ]);
+        loading.value = false;
     }, 200);
 })
 

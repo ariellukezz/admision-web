@@ -28,6 +28,82 @@ class InscripcionController extends Controller
         return Inertia::render('Inscripciones/impresion');
     }
 
+    private function sincronizarHuellasInscripcion(string $dni, int $idProceso): array
+    {
+        $resultado = ['derecha' => false, 'izquierda' => false];
+        $baseUrl = rtrim((string) config('services.fingerlog.base_url'), '/');
+        $token = (string) config('services.fingerlog.token');
+
+        if ($baseUrl === '' || $token === '') {
+            return $resultado;
+        }
+
+        try {
+            $consulta = Http::acceptJson()
+                ->withToken($token)
+                ->timeout(6)
+                ->post($baseUrl.'/consulta/huellas', [
+                    'dni' => $dni,
+                    'proceso_id' => $idProceso,
+                    'etapa' => 'inscripcion',
+                    'tipo' => 'inscripcion',
+                ]);
+
+            if (!$consulta->successful()) {
+                return $resultado;
+            }
+
+            $datos = $consulta->json();
+            $huellas = is_array($datos) ? ($datos['huellas'] ?? null) : null;
+            if (!is_array($huellas)) {
+                return $resultado;
+            }
+
+            $carpeta = public_path('documentos/'.$idProceso.'/inscripciones/huellas');
+            if (!File::exists($carpeta)) {
+                File::makeDirectory($carpeta, 0755, true, true);
+            }
+
+            $descargas = [
+                'derecha' => ['url' => $huellas['derecha'] ?? null, 'archivo' => $dni.'x.jpg'],
+                'izquierda' => ['url' => $huellas['izquierda'] ?? null, 'archivo' => $dni.'.jpg'],
+            ];
+
+            foreach ($descargas as $lado => $descarga) {
+                $url = is_string($descarga['url']) ? trim($descarga['url']) : '';
+                if ($url === '') {
+                    $archivoLocal = $carpeta.'/'.$descarga['archivo'];
+                    $resultado[$lado] = File::exists($archivoLocal);
+                    continue;
+                }
+
+                $imagen = Http::accept('image/*')
+                    ->withToken($token)
+                    ->timeout(6)
+                    ->get($url);
+
+                if (!$imagen->successful() || $imagen->body() === '') {
+                    continue;
+                }
+
+                $temporal = $carpeta.'/'.$descarga['archivo'].'.tmp';
+                file_put_contents($temporal, $imagen->body());
+                rename($temporal, $carpeta.'/'.$descarga['archivo']);
+                $resultado[$lado] = true;
+            }
+
+            foreach ($descargas as $lado => $descarga) {
+                if (! $resultado[$lado]) {
+                    $resultado[$lado] = File::exists($carpeta.'/'.$descarga['archivo']);
+                }
+            }
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
+
+        return $resultado;
+    }
+
     public function getPostulantes(Request $request)
     {
         $query_where = [];
@@ -88,59 +164,74 @@ class InscripcionController extends Controller
             WHERE postulante.nro_doc = $dni AND postulante.estado = 1
             AND pre_inscripcion.id_proceso = ". auth()->user()->id_proceso);
             if(count($res) > 0 ){
-                $edad = Carbon::parse($res[0]->fec_nacimiento)->age;
+                $resultadoHuellas = $this->sincronizarHuellasInscripcion(
+                    $dni,
+                    (int) auth()->user()->id_proceso
+                );
 
-                if ($edad >= 98) {
-                    if ($res[0]->postulante_revisado == 0 || $res[0]->postulante_revisado == null) {
-                        $consulta = DB::table('consultas_reniec')
-                            ->orderBy('cant', 'asc')
-                            ->first();
+                $requiereConsultaReniec = ($res[0]->postulante_revisado == 0 || $res[0]->postulante_revisado == null);
 
-                        if ($consulta) {
-                            if (now()->toDateString() !== Carbon::parse($consulta->updated_at)->toDateString()) {
-                                DB::table('consultas_reniec')
-                                    ->where('id', $consulta->id)
-                                    ->update(['cant' => 0, 'updated_at' => now()]);
-                                $consulta->cant = 0;
-                            }
+                if ($requiereConsultaReniec) {
+                    $consulta = DB::table('consultas_reniec')
+                        ->orderBy('cant', 'asc')
+                        ->first();
 
+                    if ($consulta) {
+                        if (!Carbon::now()->isSameDay($consulta->updated_at)) {
+                            DB::table('consultas_reniec')
+                                ->where('id', $consulta->id)
+                                ->update(['cant' => 0, 'updated_at' => now()]);
+                            $consulta->cant = 0;
+                        }
+
+                        if ($consulta->cant < $consulta->maximo) {
                             DB::table('consultas_reniec')->where('id', $consulta->id)->increment('cant');
-                            $token = $consulta->token;
 
                             $response = Http::withHeaders([
                                 'Accept' => 'application/json',
-                                'Authorization' => "Bearer $token",
-                            ])->get("https://service7.unap.edu.pe/api/v1/reniec/consulta/" . $res[0]->dni);
+                                'Authorization' => 'Bearer '.$consulta->token,
+                            ])
+                                ->timeout(10)
+                                ->get('https://service7.unap.edu.pe/api/v1/reniec/consulta/'.$res[0]->dni);
 
-                            if ($response->ok() && isset($response['data'])) {
+                            if ($response->ok() && is_array($response['data'] ?? null)) {
                                 $data = $response['data'];
+                                $postulante = Postulante::find($res[0]->id_postulante);
 
-                               if (!empty($data['foto'])) {
-                                    $imageData = base64_decode($data['foto']);
-                                    if ($imageData !== false) {
-                                        $imageName = $res[0]->dni . '.jpg';
-                                        $folderPath = public_path('fotos_postulante');
+                                if ($postulante) {
+                                    if (!empty($data['apPrimer'])) {
+                                        $postulante->primer_apellido = $data['apPrimer'];
+                                        $res[0]->primer_apellido = $data['apPrimer'];
+                                    }
+                                    if (!empty($data['apSegundo'])) {
+                                        $postulante->segundo_apellido = $data['apSegundo'];
+                                        $res[0]->segundo_apellido = $data['apSegundo'];
+                                    }
+                                    if (!empty($data['prenombres'])) {
+                                        $postulante->nombres = $data['prenombres'];
+                                        $res[0]->nombres = $data['prenombres'];
+                                    }
+                                    if (!empty($data['direccion'])) {
+                                        $postulante->direccion = $data['direccion'];
+                                    }
 
-                                        if (!file_exists($folderPath)) {
-                                            mkdir($folderPath, 0777, true);
-                                        }
+                                    if (!empty($data['foto'])) {
+                                        $imageData = base64_decode($data['foto']);
+                                        if ($imageData !== false) {
+                                            $folderPath = public_path('fotos_postulante');
+                                            if (!File::exists($folderPath)) {
+                                                File::makeDirectory($folderPath, 0755, true, true);
+                                            }
 
-                                        $imagePath = $folderPath . '/' . $imageName;
-
-                                        file_put_contents($imagePath, $imageData);
-
-                                        $postulante = Postulante::find($res[0]->id_postulante);
-                                        if ($postulante) {
-                                            $postulante->primer_apellido = $data['apPrimer'];
-                                            $postulante->segundo_apellido = $data['apSegundo'];
-                                            $postulante->nombres = $data['prenombres'];
-                                            $postulante->direccion = $data['direccion'];
-                                            $postulante->revisado = 1;
-                                            $postulante->foto_url = 'fotos_postulante/' . $imageName;
-                                            $postulante->save();
+                                            $imageName = $res[0]->dni.'.jpg';
+                                            File::put($folderPath.'/'.$imageName, $imageData);
+                                            $postulante->foto_url = 'fotos_postulante/'.$imageName;
                                             $res[0]->postulante_foto = 'fotos_postulante/'.$imageName;
                                         }
                                     }
+
+                                    $postulante->revisado = 1;
+                                    $postulante->save();
                                 }
                             }
                         }
@@ -167,10 +258,27 @@ class InscripcionController extends Controller
                 $res[0]->revision_revisor_id = $sol?->revisor_id;
                 $res[0]->revision_estado = $sol?->estado;
 
+                $fotoInscripcion = 'documentos/'.auth()->user()->id_proceso.'/inscripciones/fotos/'.$dni.'.jpg';
+                $fotoReniec = !empty($res[0]->postulante_foto)
+                    ? $res[0]->postulante_foto
+                    : null;
+
                 $this->response['estado'] = true;
-                $this->response['foto'] = 'documentos/'.auth()->user()->id_proceso.'/inscripciones/fotos/'.$dni.'.jpg';
-                $this->response['huellaD'] = 'documentos/'.auth()->user()->id_proceso.'/inscripciones/huellas/'.$dni.'.jpg';
-                $this->response['huellaI'] = 'documentos/'.auth()->user()->id_proceso.'/inscripciones/huellas/'.$dni.'x.jpg';
+                $this->response['foto_inscripcion'] = File::exists(public_path($fotoInscripcion))
+                    ? $fotoInscripcion
+                    : null;
+                $this->response['foto_reniec'] = $fotoReniec
+                    && File::exists(public_path($fotoReniec))
+                    ? $fotoReniec
+                    : null;
+                $this->response['foto'] = $this->response['foto_reniec']
+                    ?: $this->response['foto_inscripcion'];
+                $this->response['huellaD'] = $resultadoHuellas['derecha']
+                    ? 'documentos/'.auth()->user()->id_proceso.'/inscripciones/huellas/'.$dni.'x.jpg'
+                    : null;
+                $this->response['huellaI'] = $resultadoHuellas['izquierda']
+                    ? 'documentos/'.auth()->user()->id_proceso.'/inscripciones/huellas/'.$dni.'.jpg'
+                    : null;
                 $this->response['datos'] = $res[0];
                 return response()->json($this->response, 200);
             }
@@ -264,13 +372,18 @@ class InscripcionController extends Controller
     public function Inscribir(Request $request){
 
         $proceso = Proceso::find(auth()->user()->id_proceso);
+        $dni = $request['postulante']['dni_temp'];
+
+        $this->sincronizarHuellasInscripcion(
+            $dni,
+            (int) auth()->user()->id_proceso
+        );
 
         $prog = $request['postulante']['cod_programa'];
         $res = Inscripcion::where('codigo', 'like', $proceso->codigo_proceso.$prog.'%')
             ->max(\DB::raw('CAST(SUBSTRING(codigo, 7) AS UNSIGNED)')) + 1;
         $res = str_pad($res, 4, '0', STR_PAD_LEFT);
 
-        $dni = $request['postulante']['dni_temp'];
         $fotoPath = public_path('/documentos/' . auth()->user()->id_proceso . '/inscripciones/fotos/' . $dni . '.jpg');
         $huellaIzquierdaPath = public_path('/documentos/' . auth()->user()->id_proceso . '/inscripciones/huellas/' . $dni . '.jpg');
         $huellaDerechaPath = public_path('/documentos/' . auth()->user()->id_proceso . '/inscripciones/huellas/' . $dni . 'x.jpg');

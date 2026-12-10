@@ -257,6 +257,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { Link, router, usePage } from '@inertiajs/vue3'
 import { message, notification } from 'ant-design-vue'
 import { useNotificaciones } from '@/composables/useFcm.js'
+import { clearPhotoKeySession } from '@/services/photoCrypto'
 import RevIcon from '@/Components/Revisor/RevIcon.vue'
 import RevAvatar from '@/Components/Revisor/RevAvatar.vue'
 import RevBadge from '@/Components/Revisor/RevBadge.vue'
@@ -556,6 +557,8 @@ const handleLogout = async () => {
     console.warn('FCM logout failed:', e)
   }
   sessionStorage.removeItem('fcm_user_id')
+  sessionStorage.removeItem('fotos_api_token')
+  try { await clearPhotoKeySession() } catch (e) { console.warn('Photo key cleanup failed:', e) }
   router.post('/logout', {}, {
     onSuccess: () => { window.location.href = '/login' },
     onError: () => { message.error('Error al cerrar sesión') },

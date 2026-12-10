@@ -133,6 +133,22 @@ Route::prefix('revisor')->middleware('auth', 'revisor')->group(function () {
     Route::post('/verificar-huella-1-n', [HuellaController::class, 'verificar1aN']);
 
     // ── Inscripción ──────────────────────────────────────────
+    Route::get('/fotos-api-token', function () {
+        $user = auth()->user();
+        if (!in_array((int) $user->id_rol, [1, 2], true)) {
+            abort(403, 'La cuenta no puede consultar fotos.');
+        }
+        $previousTokenId = session()->pull('fotos_api_token_id');
+        if ($previousTokenId) {
+            $user->tokens()->whereKey($previousTokenId)->delete();
+        }
+        $token = $user->createToken('fotos-admision');
+        session(['fotos_api_token_id' => $token->accessToken->id]);
+        return response()->json([
+            'token' => $token->plainTextToken,
+            'id_proceso' => (int) $user->id_proceso,
+        ]);
+    })->middleware('rbac:revisor-inscripcion.read');
     Route::get('/impresion', fn () => Inertia::render('Revisor/impresion'))->name('revisor-impresion-inscripcion')->middleware('rbac:revisor-inscripcion.read');
     Route::get('/get-postulante-dni/{dni}', [InscripcionController::class, 'getPostulanteByDni']);
     Route::get('/get-apoderados-postulante/{dni}', [InscripcionController::class, 'getApoderados']);

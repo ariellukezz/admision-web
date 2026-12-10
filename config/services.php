@@ -42,4 +42,9 @@ return [
         'token' => env('CEPREUNA_API_TOKEN'),
     ],
 
+    'fingerlog' => [
+        'base_url' => env('FINGERLOG_API_URL', 'https://biometrico.unap.edu.pe/fingerlog/v2/biometria'),
+        'token' => env('FINGERLOG_API_TOKEN'),
+    ],
+
 ];

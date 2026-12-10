@@ -71,6 +71,11 @@ class AuthenticatedSessionController extends Controller
 
     public function destroy(Request $request): RedirectResponse
     {
+        $user = Auth::user();
+        $photoTokenId = $request->session()->pull('fotos_api_token_id');
+        if ($user && $photoTokenId) {
+            $user->tokens()->whereKey($photoTokenId)->delete();
+        }
         Auth::guard('web')->logout();
 
         $request->session()->invalidate();

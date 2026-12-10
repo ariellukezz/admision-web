@@ -175,6 +175,8 @@ import PrimaryButton from '@/Components/PrimaryButton.vue';
 import { useDniAuth } from '@/composables/useDniAuth';
 import { Link, useForm } from '@inertiajs/vue3';
 import { ref } from 'vue';
+import axios from 'axios';
+import { initializePhotoKeys } from '@/services/photoCrypto';
 
 import logoUrl from '../../../assets/imagenes/logotiny.png';
 
@@ -186,6 +188,23 @@ const processing = ref(false);
 
 const submit = () => {
   form.post(route('login'), {
+    onSuccess: async (page) => {
+      const user = page.props.auth?.user;
+      const password = form.password;
+      const email = form.email;
+      if (Number(user?.id_rol) === 2 && password) {
+        try {
+          const { data } = await axios.get('/revisor/fotos-api-token');
+          sessionStorage.setItem('fotos_api_token', data.token);
+          await initializePhotoKeys(user.email || email, password);
+          sessionStorage.removeItem('fotos_key_error');
+        } catch (error) {
+          sessionStorage.removeItem('fotos_api_token');
+          sessionStorage.setItem('fotos_key_error', error.message || 'No se pudo preparar la clave de fotos.');
+          console.error('No se pudo preparar la clave de fotos del revisor:', error);
+        }
+      }
+    },
     onFinish: () => { form.reset('password'); processing.value = false; },
     onStart: () => { processing.value = true; }
   });
