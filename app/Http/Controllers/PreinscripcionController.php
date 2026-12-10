@@ -67,6 +67,18 @@ class PreinscripcionController extends Controller
   {
     try {
         DB::beginTransaction();
+            $observacion = trim((string) ($request->observacion
+                ?? $request->codigo_matricula
+                ?? $request->codigo_cepre
+                ?? ''));
+            $codigoCepre = trim((string) ($request->codigo_cepre ?? ''));
+
+            if ($codigoCepre !== '') {
+                DB::table('postulante')
+                    ->where('id', $request->id_postulante)
+                    ->update(['colegio_cepre' => mb_substr($codigoCepre, 0, 10)]);
+            }
+
             if($request->id_anterior != 'null'){
                 $pre = Preinscripcion::create([
                     'id_postulante'=> $request->id_postulante,
@@ -74,6 +86,7 @@ class PreinscripcionController extends Controller
                     'id_proceso' => $request->id_proceso,
                     'id_modalidad' => $request->modalidad,
                     'id_anterior' => $request->id_anterior,
+                    'observacion' => $observacion !== '' ? $observacion : null,
                     'estado' => 1
                 ]);
             }else{
@@ -82,6 +95,7 @@ class PreinscripcionController extends Controller
                     'id_programa' => $request->programa,
                     'id_proceso' => $request->id_proceso,
                     'id_modalidad' => $request->modalidad,
+                    'observacion' => $observacion !== '' ? $observacion : null,
                     'estado' => 1
                 ]);
             }

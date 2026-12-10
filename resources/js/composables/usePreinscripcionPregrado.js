@@ -909,6 +909,7 @@ export const usePreinscripcionPregrado = (props) => {
     fd.append('codigo_certificado', datos_preinscripcion.codigo_certificado)
     fd.append('codigo_medico', datos_preinscripcion.codigo_medico)
     fd.append('observacion', datos_preinscripcion.observacion)
+    fd.append('codigo_cepre', datacepre.value?.cod_modular ?? '')
     fd.append('id_postulante', datospersonales.id)
     fd.append('id_proceso', PROCESO())
     fd.append('id_anterior', id_anterior.value)
@@ -1390,14 +1391,6 @@ export const usePreinscripcionPregrado = (props) => {
         participante: participante.value,
         formState: formState.dni,
       })
-
-      if (response.data.bloqueado) {
-        loading.value = false
-        anteriores.value = []
-        modalSancionado.value = true
-        confirmacion.value = false
-        return
-      }
 
       if (response.data.mensaje === 'No tiene carreras previas') {
         const data = response.data.anteriores

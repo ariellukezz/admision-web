@@ -51,64 +51,9 @@
       </div>
 
       <div v-else>
-        <!-- Carreras previas (>=2) -->
-        <div v-if="anteriores.length >= 2" style="width: 100%; max-width: 1000px; margin-top:20px;">
-          <div class="mb-4">
-            <div class="flex justify-center"><span>Estimado postulante se ha detectado Que Ud. Tiene ingresos previos</span></div>
-            <div class="mt-3 flex justify-left"><span>Se ha verificado que usted registra dos o más ingresos previos a nuestra universidad. De acuerdo con las normativas vigentes, no es posible continuar con una nueva postulación.</span></div>
-          </div>
-
-          <a-row style="display:flex; justify-content:center;" class="pb-0">
-            <a-col :span="24">
-              <a-row :gutter="16" style="display:flex; justify-content:center;">
-                <a-col v-for="item in anteriores" :key="item" :xs="24" :sm="24" :md="24" :lg="24" style="margin-bottom: 10px;">
-                  <div
-                    @click="toggleSelection(item)"
-                    :class="{ 'selected': item.selected }"
-                    style="height:80px; border-radius:5px; cursor:pointer; border:solid 1px #d9d9d9; align-items: center;"
-                    class="flex p-4"
-                  >
-                    <div style="display:flex; justify-content: space-between; width: 100%; align-items: center;">
-                      <div style="width: calc(100% - 50px);">
-                        <div><span style="font-size:.8rem; text-transform: capitalize;">{{ item.career }}</span></div>
-                        <div class="flex justify-left"><span style="font-weight:bold; font-size:.8rem">cod: {{ item.code }}</span></div>
-                      </div>
-                      <div class="flex justify-center" style="width: 50px; height: 50px; align-items: center;">
-                        <img src="../../../../../assets/imagenes/logotiny.png" width="45px" />
-                      </div>
-                    </div>
-                  </div>
-                </a-col>
-              </a-row>
-            </a-col>
-          </a-row>
-
-          <div class="my-2 mb-4">
-            <a-alert message="Si no reconoce haber ingresado a ninguna de esas carreras presione en CANCELAR y aproximese a la DIRECCIÓN DE ADMISIÓN de la UNA PUNO" type="warning" show-icon />
-          </div>
-
-          <div class="flex justify-center" v-if="confirmacion === true">
-            <div>
-              <div class="mt-4"><span>Se ha registrado su información</span></div>
-              <div class="flex justify-center mt-6">
-                <a-button style="background: teal; border:none; color:white; width:120px;" @click="$emit('close')">Continuar</a-button>
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <div class="flex justify-end mt-6 mb-3">
-              <a-button @click="$emit('cancel')" class="mr-2" style="color: teal; border: 1px solid teal; border-radius:5px;">Cancelar</a-button>
-              <div v-if="selectedItems">
-                <a-button v-if="anteriores.length >= 2" disabled style="border: 1px solid gray; border-radius:5px;">Continuar</a-button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Verificación finalizada (no CEPRE, no anteriores) -->
-        <div v-else>
-          <div v-if="id_modalidad_proceso !== 2 && anteriores.length === 0" style="width: 100%; max-width: 1000px; margin-top:20px;">
+        <!-- Verificación finalizada -->
+        <div>
+          <div v-if="id_modalidad_proceso !== 2" style="width: 100%; max-width: 1000px; margin-top:20px;">
             <div class="flex justify-center">
               <div>
                 <div class="mt-0 mb-3 flex justify-center" style="text-align:center;">
