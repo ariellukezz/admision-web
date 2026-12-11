@@ -466,27 +466,10 @@ class InscripcionController extends Controller
         $proceso = Proceso::find(auth()->user()->id_proceso);
         $dni = $request['postulante']['dni_temp'];
 
-        $this->sincronizarHuellasInscripcion(
-            $dni,
-            (int) auth()->user()->id_proceso
-        );
-
         $prog = $request['postulante']['cod_programa'];
         $res = Inscripcion::where('codigo', 'like', $proceso->codigo_proceso.$prog.'%')
             ->max(\DB::raw('CAST(SUBSTRING(codigo, 7) AS UNSIGNED)')) + 1;
         $res = str_pad($res, 4, '0', STR_PAD_LEFT);
-
-        $fotoPath = public_path('/documentos/' . auth()->user()->id_proceso . '/inscripciones/fotos/' . $dni . '.jpg');
-
-        // Temporalmente no se exige almacenar ni validar huellas locales.
-        $fotoResultado = $this->obtenerFotoBase64Inscripcion($dni, (int) auth()->user()->id_proceso);
-        $hasFoto = File::exists($fotoPath) || ($fotoResultado['ok'] ?? false);
-
-        if (!$hasFoto) {
-            $this->response['estado'] = false;
-            $this->response['mensaje'] = 'Falta el siguiente archivo necesario para completar la inscripción: foto.';
-            return response()->json($this->response, 400);
-        }
 
         $inscripcion = Inscripcion::create([
             'codigo' => $proceso->codigo_proceso . $prog . $res,
