@@ -57,6 +57,13 @@ class InscripcionController extends Controller
         }
 
         try {
+            \Log::info('Consulta foto inscripción', [
+                'dni' => $dni,
+                'proceso' => $procesoFiltro ?: $procesoUsuario,
+                'rol' => (int) $user->id_rol,
+                'tiene_token_sesion' => session()->has('fotos_api_token'),
+            ]);
+
             $params = ['etapa' => 'inscripcion'];
             if ((int) $user->id_rol === 1 && $procesoFiltro) {
                 $params['id_proceso'] = $procesoFiltro;
@@ -69,6 +76,11 @@ class InscripcionController extends Controller
 
             if (!$respuesta->successful()) {
                 $status = $respuesta->status();
+                \Log::warning('Foto inscripción no disponible', [
+                    'dni' => $dni,
+                    'http_status' => $status,
+                    'respuesta' => $respuesta->body(),
+                ]);
                 $error = match ($status) {
                     401 => 'Token inválido o vencido.',
                     403 => 'La cuenta no tiene permiso para consultar esta foto.',
@@ -616,7 +628,7 @@ class InscripcionController extends Controller
 
         $fotoTemporal = null;
         if ($fotoBase64) {
-            $directorioTemporal = storage_path('app/temp_fotos');
+            $directorioTemporal = public_path('temp_fotos');
             if (!File::exists($directorioTemporal)) {
                 File::makeDirectory($directorioTemporal, 0755, true, true);
             }
