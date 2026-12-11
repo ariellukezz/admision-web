@@ -439,6 +439,17 @@ class InscripcionController extends Controller
         JOIN postulante ON documento.id_postulante = postulante.id
         WHERE documento.is_deleted = 0
         AND documento.estado = 1
+        AND (
+            COALESCE(documento.id_tipo_documento, 0) <> 2
+            OR documento.id = (
+                SELECT MAX(documento_reciente.id)
+                FROM documento AS documento_reciente
+                WHERE documento_reciente.id_postulante = documento.id_postulante
+                AND documento_reciente.id_tipo_documento = 2
+                AND documento_reciente.is_deleted = 0
+                AND documento_reciente.estado = 1
+            )
+        )
         AND postulante.nro_doc = ?", [$dni]);
         $this->response['estado'] = true;
         $this->response['datos'] = $res;
