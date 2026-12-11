@@ -23,6 +23,98 @@ use GuzzleHttp\Client;
 
 class InscripcionController extends Controller
 {
+    private function obtenerFotoBase64Inscripcion(string $dni, ?int $idProceso = null): array
+    {
+        $user = auth()->user();
+        if (!$user || !in_array((int) $user->id_rol, [1, 2], true)) {
+            return ['ok' => false, 'status' => 403, 'error' => 'La cuenta no puede consultar fotos.'];
+        }
+
+        $dni = preg_replace('/[^0-9]/', '', $dni);
+        if (strlen($dni) < 8 || strlen($dni) > 12) {
+            return ['ok' => false, 'status' => 400, 'error' => 'El DNI no es válido.'];
+        }
+
+        $procesoUsuario = (int) $user->id_proceso;
+        $procesoFiltro = (int) $idProceso;
+        if ((int) $user->id_rol === 2) {
+            if (!$procesoUsuario) {
+                return ['ok' => false, 'status' => 403, 'error' => 'Tu usuario no tiene un proceso asignado.'];
+            }
+            $procesoFiltro = 0;
+        } elseif (!$procesoFiltro) {
+            $procesoFiltro = $procesoUsuario;
+        }
+
+        $baseUrl = rtrim((string) config('services.photos.base_url'), '/');
+        if ($baseUrl === '') {
+            return ['ok' => false, 'status' => 500, 'error' => 'No está configurado el API de fotos.'];
+        }
+
+        $fotoToken = $user->createToken('fotos-admision-base64');
+        try {
+            $params = ['etapa' => 'inscripcion'];
+            if ((int) $user->id_rol === 1 && $procesoFiltro) {
+                $params['id_proceso'] = $procesoFiltro;
+            }
+
+            $respuesta = Http::accept('image/jpeg')
+                ->withToken($fotoToken->plainTextToken)
+                ->timeout(12)
+                ->get($baseUrl.'/fotos/jpg/'.rawurlencode($dni), $params);
+
+            if (!$respuesta->successful()) {
+                $status = $respuesta->status();
+                $error = match ($status) {
+                    401 => 'Token inválido o vencido.',
+                    403 => 'La cuenta no tiene permiso para consultar esta foto.',
+                    404 => 'No existe una foto dentro del alcance autorizado.',
+                    default => 'No se pudo consultar la foto.',
+                };
+                return ['ok' => false, 'status' => $status === 404 ? 404 : ($status ?: 502), 'error' => $error];
+            }
+
+            $contenido = $respuesta->body();
+            if ($contenido === '' || str_starts_with(ltrim($contenido), '{')) {
+                return ['ok' => false, 'status' => 502, 'error' => 'El API no devolvió una imagen JPEG válida.'];
+            }
+
+            return [
+                'ok' => true,
+                'dni' => $dni,
+                'id_proceso' => $procesoFiltro ?: $procesoUsuario,
+                'etapa' => 'inscripcion',
+                'content_type' => 'image/jpeg',
+                'base64' => base64_encode($contenido),
+            ];
+        } catch (\Throwable $e) {
+            report($e);
+            return ['ok' => false, 'status' => 502, 'error' => 'No fue posible conectar con el servicio de fotos.'];
+        } finally {
+            $fotoToken->accessToken->delete();
+        }
+    }
+
+    public function fotoBase64(Request $request, string $dni)
+    {
+        $idProceso = $request->integer('id_proceso') ?: null;
+        $resultado = $this->obtenerFotoBase64Inscripcion($dni, $idProceso);
+
+        if (!($resultado['ok'] ?? false)) {
+            return response()->json([
+                'error' => $resultado['error'] ?? 'No se pudo consultar la foto.',
+            ], (int) ($resultado['status'] ?? 502));
+        }
+
+        return response()->json([
+            'dni' => $resultado['dni'],
+            'id_proceso' => $resultado['id_proceso'],
+            'etapa' => $resultado['etapa'],
+            'content_type' => $resultado['content_type'],
+            'base64' => $resultado['base64'],
+        ]);
+    }
+
     public function index()
     {
         return Inertia::render('Inscripciones/impresion');
@@ -385,21 +477,14 @@ class InscripcionController extends Controller
         $res = str_pad($res, 4, '0', STR_PAD_LEFT);
 
         $fotoPath = public_path('/documentos/' . auth()->user()->id_proceso . '/inscripciones/fotos/' . $dni . '.jpg');
-        $huellaIzquierdaPath = public_path('/documentos/' . auth()->user()->id_proceso . '/inscripciones/huellas/' . $dni . '.jpg');
-        $huellaDerechaPath = public_path('/documentos/' . auth()->user()->id_proceso . '/inscripciones/huellas/' . $dni . 'x.jpg');
 
-        $hasFoto = File::exists($fotoPath);
-        $hasHuellaIzquierda = File::exists($huellaIzquierdaPath);
-        $hasHuellaDerecha = File::exists($huellaDerechaPath);
-        $missingFiles = [];
+        // Temporalmente no se exige almacenar ni validar huellas locales.
+        $fotoResultado = $this->obtenerFotoBase64Inscripcion($dni, (int) auth()->user()->id_proceso);
+        $hasFoto = File::exists($fotoPath) || ($fotoResultado['ok'] ?? false);
 
-        if (!$hasFoto) { $missingFiles[] = 'foto'; }
-        if (!$hasHuellaIzquierda) { $missingFiles[] = 'huella izquierda'; }
-        if (!$hasHuellaDerecha) { $missingFiles[] = 'huella derecha'; }
-
-        if (!empty($missingFiles)) {
+        if (!$hasFoto) {
             $this->response['estado'] = false;
-            $this->response['mensaje'] = 'Faltan los siguientes archivos necesarios para completar la inscripción: ' . implode(', ', $missingFiles) . '.';
+            $this->response['mensaje'] = 'Falta el siguiente archivo necesario para completar la inscripción: foto.';
             return response()->json($this->response, 400);
         }
 
@@ -527,15 +612,21 @@ class InscripcionController extends Controller
             abort(404, "No se encontraron datos para el DNI {$dni}");
         }
 
+        $fotoResultado = $this->obtenerFotoBase64Inscripcion($dni, (int) auth()->user()->id_proceso);
+        $fotoBase64 = ($fotoResultado['ok'] ?? false) ? $fotoResultado['base64'] : null;
+        $fotoContentType = ($fotoResultado['ok'] ?? false) ? $fotoResultado['content_type'] : 'image/jpeg';
         $foto = public_path('/documentos/' . auth()->user()->id_proceso . '/inscripciones/fotos/' . $dni . '.jpg');
-        $huellaIzquierda = public_path('/documentos/' . auth()->user()->id_proceso . '/inscripciones/huellas/' . $dni . '.jpg');
-        $huellaDerecha = public_path('/documentos/' . auth()->user()->id_proceso . '/inscripciones/huellas/' . $dni . 'x.jpg');
+
+        $huellaIzquierdaPath = public_path('/documentos/' . auth()->user()->id_proceso . '/inscripciones/huellas/' . $dni . '.jpg');
+        $huellaDerechaPath = public_path('/documentos/' . auth()->user()->id_proceso . '/inscripciones/huellas/' . $dni . 'x.jpg');
+        $huellaIzquierda = File::exists($huellaIzquierdaPath) ? $huellaIzquierdaPath : null;
+        $huellaDerecha = File::exists($huellaDerechaPath) ? $huellaDerechaPath : null;
 
         $data = $datos[0];
 
         $pdf = Pdf::loadView(
             'inscripcion.inscripcion',
-            compact( 'data', 'carreras_previas', 'foto', 'huellaIzquierda', 'huellaDerecha', 'dia1', 'dia2')
+            compact( 'data', 'carreras_previas', 'foto', 'fotoBase64', 'fotoContentType', 'huellaIzquierda', 'huellaDerecha', 'dia1', 'dia2')
         )->setPaper('A4', 'portrait');
 
         $output = $pdf->output();

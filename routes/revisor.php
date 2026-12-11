@@ -133,6 +133,10 @@ Route::prefix('revisor')->middleware('auth', 'revisor')->group(function () {
     Route::post('/verificar-huella-1-n', [HuellaController::class, 'verificar1aN']);
 
     // ── Inscripción ──────────────────────────────────────────
+    Route::get('/fotos/base64/{dni}', [InscripcionController::class, 'fotoBase64'])
+        ->where('dni', '[0-9]{8,12}')
+        ->middleware('rbac:revisor-inscripcion.read');
+
     Route::get('/fotos-api-token', function () {
         $user = auth()->user();
         if (!in_array((int) $user->id_rol, [1, 2], true)) {

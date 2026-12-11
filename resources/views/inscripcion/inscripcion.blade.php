@@ -57,7 +57,11 @@
                             </div>
 
                             <div style="overflow: hidden; height:170px; width:140px; margin-right:-10px;">
-                                <img src="{{ $foto }}" alt="foto" width="150">
+                                @if (!empty($fotoBase64))
+                                    <img src="data:{{ $fotoContentType ?? 'image/jpeg' }};base64,{{ $fotoBase64 }}" alt="foto" width="150">
+                                @else
+                                    <img src="{{ $foto }}" alt="foto" width="150">
+                                @endif
                             </div>
                             {{-- <div ><span style="color:red; font-size:14pt;">DUPLICADO</span></div> --}}
                         </div>
@@ -170,7 +174,9 @@
                     <td valign="top">
                         <div style="font-size: 8pt;">
                             <div style=" width 80px; height: 101px; border:solid 1px black;">
-                                <img src="{{ $huellaIzquierda }}" alt="foto" width="76">
+                                @if (!empty($huellaIzquierda))
+                                    <img src="{{ $huellaIzquierda }}" alt="huella izquierda" width="76">
+                                @endif
                             </div>
                             <div style="text-align: center; margin-top:6px;"><span>Indice Izquierdo</span></div>
                             <div style=" width 80px; height: 101px; margin-top:10px; overflow:hidden;">
@@ -183,7 +189,9 @@
                     <td valign="top">
                         <div style="font-size: 8pt;">
                             <div style=" width 80px; height: 101px; border:solid 1px black;">
-                                <img src="{{ $huellaDerecha }}" alt="foto" width="76">
+                                @if (!empty($huellaDerecha))
+                                    <img src="{{ $huellaDerecha }}" alt="huella derecha" width="76">
+                                @endif
                             </div>
                             <div style="text-align: center; margin-top:6px;"><span>Indice Derecho</span></div>
                         </div>
