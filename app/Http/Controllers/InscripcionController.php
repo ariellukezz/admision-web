@@ -6,7 +6,6 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use App\Models\Postulante;
 use App\Models\Inscripcion;
-use App\Models\CertificadoFirma;
 use App\Models\Proceso;
 use App\Models\AvancePostulante;
 use App\Models\User;
@@ -14,12 +13,10 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Auth;
 
 use Carbon\Carbon;
 use App\Exports\InscripcionExport;
 use Maatwebsite\Excel\Facades\Excel;
-use GuzzleHttp\Client;
 
 class InscripcionController extends Controller
 {
@@ -657,50 +654,20 @@ class InscripcionController extends Controller
             File::delete($fotoTemporal);
         }
 
-        $rutaTemp = storage_path('app/temp_' . $dni . '.pdf');
-        file_put_contents($rutaTemp, $output);
-
-        if (!File::exists($rutaTemp) || filesize($rutaTemp) === 0) {
-            abort(500, 'El PDF temporal no se generó correctamente.');
-        }
-
-        $certificado = CertificadoFirma::where('id_usuario', Auth::id())->first();
-
-        if (!$certificado) {
-            File::delete($rutaTemp);
-            abort(400, 'El usuario no tiene certificado de firma configurado.');
-        }
-
-        $client = new Client();
-
-        $response = $client->post(
-            'https://test-admision.unap.edu.pe/service_firma/firmar-dni/',
-            [
-                'multipart' => [
-                    ['name' => 'dni','contents' => '23965674'],
-                    ['name' => 'password_p12','contents' => config('app.pass_firma'),],
-                    ['name' => 'documento','contents' => fopen($rutaTemp, 'r'),'filename' => $dni . '.pdf',],
-                    ['name' => 'url','contents' => '',],
-                    ['name' => 'x','contents' => '20',],
-                    ['name' => 'y','contents' => '195',],
-                    ['name' => 'width','contents' => '300',],
-                    ['name' => 'height','contents' => '70',],
-                    ['name' => 'firmante','contents' => 'MSc. Juan Carlos Benavides Huanca',],
-                    ['name' => 'cargo','contents' => 'DIRECTOR DE ADMISION',],
-                ]
-            ]
-        );
-
-        $pdfFirmado = $response->getBody()->getContents();
-
         $rutaCarpeta = public_path('/documentos/' . auth()->user()->id_proceso . '/inscripciones/constancias/');
 
         if (!File::exists($rutaCarpeta)) {
             File::makeDirectory($rutaCarpeta, 0755, true);
         }
         $rutaFinal = $rutaCarpeta . $dni . '.pdf';
-        file_put_contents($rutaFinal, $pdfFirmado);
-        File::delete($rutaTemp);
+
+        // La firma electrónica queda desactivada temporalmente.
+        file_put_contents($rutaFinal, $output);
+
+        if (!File::exists($rutaFinal) || filesize($rutaFinal) === 0) {
+            abort(500, 'La constancia sin firma no se generó correctamente.');
+        }
+
         return response()->file($rutaFinal);
 
     }
