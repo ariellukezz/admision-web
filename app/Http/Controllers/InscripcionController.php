@@ -72,7 +72,7 @@ class InscripcionController extends Controller
             $respuesta = Http::accept('image/jpeg')
                 ->withToken($fotoTokenPlain)
                 ->timeout(12)
-                ->get($baseUrl.'/fotos/jpg/'.rawurlencode($dni), $params);
+                ->get($baseUrl.'/fotos/jpg/'.rawurlencode($dni));
 
             if (!$respuesta->successful()) {
                 $status = $respuesta->status();
