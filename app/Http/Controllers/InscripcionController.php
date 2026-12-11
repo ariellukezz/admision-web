@@ -53,10 +53,7 @@ class InscripcionController extends Controller
 
         $fotoTokenPlain = (string) session('fotos_api_token', '');
         if ($fotoTokenPlain === '') {
-            $fotoToken = $user->createToken('fotos-admision-base64');
-            $fotoTokenPlain = $fotoToken->plainTextToken;
-        } else {
-            $fotoToken = null;
+            return ['ok' => false, 'status' => 401, 'error' => 'No hay token autorizado del servicio de fotos en la sesión.'];
         }
 
         try {
@@ -109,10 +106,6 @@ class InscripcionController extends Controller
         } catch (\Throwable $e) {
             report($e);
             return ['ok' => false, 'status' => 502, 'error' => 'No fue posible conectar con el servicio de fotos.'];
-        } finally {
-            if ($fotoToken) {
-                $fotoToken->accessToken->delete();
-            }
         }
     }
 

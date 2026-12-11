@@ -6,6 +6,7 @@ use App\Providers\RouteServiceProvider;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -58,6 +59,34 @@ class AuthenticatedSessionController extends Controller
         }
 
         $request->session()->regenerate();
+
+        if ((int) $user->id_rol === 2) {
+            $baseUrl = rtrim((string) config('services.photos.base_url'), '/');
+            if ($baseUrl !== '') {
+                try {
+                    $respuesta = Http::acceptJson()->timeout(12)->post($baseUrl.'/login', [
+                        'email' => $credentials['email'],
+                        'password' => $credentials['password'],
+                    ]);
+
+                    if ($respuesta->successful()) {
+                        $datos = $respuesta->json();
+                        $token = $datos['token'] ?? $datos['access_token'] ?? null;
+                        if (is_string($token) && $token !== '') {
+                            $request->session()->put('fotos_api_token', $token);
+                        } else {
+                            $request->session()->forget('fotos_api_token');
+                        }
+                    } else {
+                        $request->session()->forget('fotos_api_token');
+                        report('Login API fotos falló: HTTP '.$respuesta->status());
+                    }
+                } catch (\Throwable $e) {
+                    $request->session()->forget('fotos_api_token');
+                    report($e);
+                }
+            }
+        }
 
         if ($user->id_rol == 7) { return redirect('/calificacion'); }
         if ($user->id_rol == 6) { return redirect('/simulacro'); }

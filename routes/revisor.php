@@ -146,13 +146,12 @@ Route::prefix('revisor')->middleware('auth', 'revisor')->group(function () {
         if ($previousTokenId) {
             $user->tokens()->whereKey($previousTokenId)->delete();
         }
-        $token = $user->createToken('fotos-admision');
-        session([
-            'fotos_api_token_id' => $token->accessToken->id,
-            'fotos_api_token' => $token->plainTextToken,
-        ]);
+        $token = (string) session('fotos_api_token', '');
+        if ($token === '') {
+            abort(401, 'No se obtuvo un token autorizado del servicio de fotos.');
+        }
         return response()->json([
-            'token' => $token->plainTextToken,
+            'token' => $token,
             'id_proceso' => (int) $user->id_proceso,
             'id_convocatoria' => (int) $user->id_proceso,
         ]);
