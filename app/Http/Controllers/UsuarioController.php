@@ -227,19 +227,23 @@ class UsuarioController extends Controller
 
     public function cambiarContra(Request $request)
     {
+        $validated = $request->validate([
+            'oldPassword' => ['required', 'string'],
+            'newPassword' => ['required', 'string', 'min:6'],
+        ]);
 
-        $usuario = User::find(auth()->id());
+        $usuario = $request->user();
 
-        if (!Hash::check($request->oldPassword, $usuario->password)) {
+        if (!$usuario || !Hash::check($validated['oldPassword'], $usuario->password)) {
             return response()->json(['mensaje' => 'La contraseña actual no es correcta'], 400);
         }
 
-        $usuario->password = Hash::make($request->newPassword);
+        $usuario->password = Hash::make($validated['newPassword']);
         $usuario->save();
 
         return response()->json([
             'estado'=>true,
-            'datos'=>$usuario
+            'mensaje' => 'Contraseña actualizada correctamente',
         ],200);
     }
 

@@ -143,7 +143,9 @@ const save = () => {
     .validate()
     .then(() => {
       confirmLoading.value = true;
-      axios.post('cambiar-contra', form)
+      // Keep this endpoint rooted at the application base when the header is
+      // rendered from /admin/* routes.
+      axios.post('/cambiar-contra', form)
         .then(response => {
           notificacion('info', 'CONTRASEÑA ACTUALIZADA', "");
           showModal.value = false;
