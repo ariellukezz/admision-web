@@ -147,6 +147,7 @@ Route::prefix('revisor')->middleware('auth', 'revisor')->group(function () {
         return response()->json([
             'token' => $token->plainTextToken,
             'id_proceso' => (int) $user->id_proceso,
+            'id_convocatoria' => (int) $user->id_proceso,
         ]);
     })->middleware('rbac:revisor-inscripcion.read');
     Route::get('/impresion', fn () => Inertia::render('Revisor/impresion'))->name('revisor-impresion-inscripcion')->middleware('rbac:revisor-inscripcion.read');

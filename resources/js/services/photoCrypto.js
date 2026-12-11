@@ -96,7 +96,11 @@ export function clearPhotoKeySession() {
 }
 
 export async function initializePhotoKeys(usuario, password) {
-  if (!crypto?.subtle) throw new Error('El navegador requiere HTTPS para preparar el cifrado de fotos')
+  const secureContext = globalThis.isSecureContext
+    || (typeof window !== 'undefined' && window.location?.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(window.location.hostname))
+  if (!secureContext || !globalThis.crypto?.subtle) {
+    throw new Error('El cifrado de fotos requiere HTTPS. Las fotos JPEG directas siguen disponibles.')
+  }
   const identity = String(usuario || '').trim().toLowerCase()
   if (!identity || !password) throw new Error('Falta la identidad o contraseña de la cuenta local')
   currentKeyStorageName = `carnet-photo-key-v1:${identity}`
@@ -137,7 +141,9 @@ export async function initializePhotoKeys(usuario, password) {
 
   privateKey = await importPrivateKey(pkcs8)
   await saveUnlockedPrivateKey(currentKeyStorageName, privateKey)
-  await api.put('/usuarios/clave-publica', { password, public_key: publicKeyPem })
+  await api.put('/usuarios/clave-publica', { clave_publica: publicKeyPem }, {
+    headers: { Accept: 'application/json' },
+  })
 }
 
 export async function decryptPhotoPayload(value) {

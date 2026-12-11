@@ -286,8 +286,6 @@ let fotosPreparadas = false;
 const prepararFotos = async () => {
     if (fotosPreparadas) return true;
     try {
-        const keyError = sessionStorage.getItem('fotos_key_error');
-        if (keyError) throw new Error(keyError);
         const { data } = await axios.get('/revisor/fotos-api-token');
         if (Number(page.props.auth?.user?.id_rol) === 2 && !Number(data.id_proceso)) {
             throw new Error('Tu usuario no tiene un proceso asignado en Admisión. Selecciona el proceso y vuelve a iniciar sesión.');
@@ -434,7 +432,14 @@ const getPostulantesByDni = async () => {
     foto_inscripcion.value = null;
     if (await prepararFotos()) {
         try {
-            foto_inscripcion.value = await fetchPhoto(`/fotos/jpg/${encodeURIComponent(dniseleccionado.value)}`);
+            foto_inscripcion.value = await fetchPhoto(
+                `/fotos/jpg/${encodeURIComponent(dniseleccionado.value)}`,
+                {
+                    idProceso: page.props.auth?.user?.id_proceso,
+                    idRol: page.props.auth?.user?.id_rol,
+                    etapa: 'inscripcion',
+                }
+            );
         } catch (error) {
             foto_inscripcion.value = fotoLocal;
             notification.warning({ message: 'No se pudo cargar la foto del servicio', description: error.response?.data?.error || error.message });

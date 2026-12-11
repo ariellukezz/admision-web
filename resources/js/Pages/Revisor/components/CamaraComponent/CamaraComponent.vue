@@ -121,12 +121,15 @@
 
 <script setup>
 import { ref, onMounted, onUnmounted, watch } from 'vue'
-import axios from 'axios'
+import { api, photoApiBaseURL } from '@/services/api'
 import { message } from 'ant-design-vue'
 import { CameraOutlined, VideoCameraOutlined, VideoCameraAddOutlined, SaveOutlined } from '@ant-design/icons-vue'
 
 const props = defineProps({
-  dni: { type: String, default: '' }
+  dni: { type: String, default: '' },
+  idConvocatoria: { type: [String, Number], default: null },
+  idRol: { type: [String, Number], default: null },
+  etapa: { type: String, default: 'inscripcion' }
 })
 
 const emit = defineEmits(['foto-capturada', 'foto-guardada'])
@@ -238,11 +241,17 @@ const guardarFoto = async () => {
     const formData = new FormData()
     formData.append('foto', blob, `${props.dni}.jpg`)
     formData.append('nro_doc', props.dni)
-    formData.append('id_convocatoria', '1')
+    formData.append('etapa', props.etapa)
 
-    const res = await axios.post('https://pixel.unap.edu.pe/fotos', formData)
+    if (Number(props.idRol) === 1 && Number(props.idConvocatoria)) {
+      formData.append('id_convocatoria', String(props.idConvocatoria))
+    }
+
+    const res = await api.post('/fotos', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })
     
-    if (res.data.status === 'ok') {
+    if (res.data.status === 'ok' || res.status >= 200 && res.status < 300) {
       fotoGuardada.value = true
       message.success('Foto guardada')
       await cargarHistorial()
@@ -261,10 +270,14 @@ const cargarHistorial = async () => {
     return
   }
   try {
-    const res = await axios.get(`https://pixel.unap.edu.pe/fotos/historial/${props.dni}`)
+    const params = { etapa: props.etapa }
+    if (Number(props.idRol) === 1 && Number(props.idConvocatoria)) {
+      params.id_proceso = Number(props.idConvocatoria)
+    }
+    const res = await api.get(`/fotos/historial/${props.dni}`, { params })
     if (res.data.fotos) {
       fotosAnteriores.value = res.data.fotos.slice(0, 4).map(foto => ({
-        url: `https://pixel.unap.edu.pe/fotos/jpg/${foto.nro_doc}?t=${Date.now()}`,
+        url: `${photoApiBaseURL}/fotos/jpg/${foto.nro_doc}?t=${Date.now()}`,
         anio: new Date(foto.created_at).getFullYear().toString()
       }))
     }

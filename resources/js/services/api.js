@@ -9,8 +9,27 @@ api.interceptors.request.use((config) => {
   return config
 })
 
-export async function fetchPhoto(path) {
-  const response = await api.get(path)
+export async function fetchPhoto(path, { idProceso = null, etapa = null, idRol = null } = {}) {
+  const directJpeg = /\/fotos\/jpg\/[^/]+$/.test(path)
+  const params = {}
+
+  if (!directJpeg && etapa) params.etapa = etapa
+  if (!directJpeg && Number(idRol) === 1 && Number(idProceso)) {
+    params.id_proceso = Number(idProceso)
+  }
+
+  const response = await api.get(path, {
+    params,
+    responseType: directJpeg ? 'blob' : 'json',
+    headers: {
+      Accept: directJpeg ? 'image/jpeg' : 'application/json',
+    },
+  })
+
+  if (directJpeg) {
+    return URL.createObjectURL(response.data)
+  }
+
   const { decryptPhotoPayload } = await import('./photoCrypto')
   return URL.createObjectURL(await decryptPhotoPayload(response.data))
 }

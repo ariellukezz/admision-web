@@ -37,6 +37,9 @@
           <ComponenteFotos 
             ref="fotosRef"
             :dni="dniCompartido"
+            :id-convocatoria="idConvocatoria"
+            :id-rol="idRol"
+            :etapa="contextoSeleccionado"
             @foto-capturada="handleFotoCapturada"
             @foto-guardada="handleFotoGuardada"
           />
@@ -100,12 +103,17 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import { usePage } from '@inertiajs/vue3'
 import Layout from '@/Layouts/LayoutDocente.vue'
 import ComponenteFotos from '../components/CamaraComponent/CamaraComponent.vue'
 import ComponenteHuellas from '../components/HuellasComponent/HuellasComponent.vue'
 import axios from 'axios'
 import { message } from 'ant-design-vue'
 import { IdcardOutlined, SaveOutlined, ReloadOutlined } from '@ant-design/icons-vue'
+
+const page = usePage()
+const idRol = Number(page.props.auth?.user?.id_rol || 0)
+const idConvocatoria = Number(page.props.auth?.user?.id_proceso || 0)
 
 // Estado compartido
 const dniCompartido = ref('')

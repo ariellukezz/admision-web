@@ -196,12 +196,18 @@ const submit = () => {
         try {
           const { data } = await axios.get('/revisor/fotos-api-token');
           sessionStorage.setItem('fotos_api_token', data.token);
+        } catch (error) {
+          sessionStorage.removeItem('fotos_api_token');
+          console.error('No se pudo obtener el token de fotos del revisor:', error);
+          return;
+        }
+
+        try {
           await initializePhotoKeys(user.email || email, password);
           sessionStorage.removeItem('fotos_key_error');
         } catch (error) {
-          sessionStorage.removeItem('fotos_api_token');
           sessionStorage.setItem('fotos_key_error', error.message || 'No se pudo preparar la clave de fotos.');
-          console.error('No se pudo preparar la clave de fotos del revisor:', error);
+          console.error('No se pudo preparar el cifrado de fotos del revisor:', error);
         }
       }
     },
@@ -438,7 +444,7 @@ const {
 /* Login Button */
 .btn-login {
   width: 100%; height: 48px;
-  background: linear-gradient(135deg, #2563eb 0%, #1e40af 100%) !important;
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important;
   border: none !important; border-radius: 12px !important;
   color: #fff !important; font-weight: 600; font-size: .9rem;
   cursor: pointer; transition: all .25s ease;
