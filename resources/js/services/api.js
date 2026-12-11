@@ -6,6 +6,14 @@ export const api = axios.create({ baseURL: photoApiBaseURL })
 api.interceptors.request.use((config) => {
   const token = sessionStorage.getItem('fotos_api_token')
   if (token) config.headers.Authorization = `Bearer ${token}`
+
+  // Evita heredar el header global de Laravel (X-Requested-With), que no está permitido
+  // por la política CORS del API externa de fotos.
+  if (config.headers.delete) {
+    config.headers.delete('X-Requested-With')
+  }
+  delete config.headers['X-Requested-With']
+  delete config.headers['x-requested-with']
   return config
 })
 
