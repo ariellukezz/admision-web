@@ -73,6 +73,7 @@ class AuthenticatedSessionController extends Controller
     {
         $user = Auth::user();
         $photoTokenId = $request->session()->pull('fotos_api_token_id');
+        $request->session()->forget('fotos_api_token');
         if ($user && $photoTokenId) {
             $user->tokens()->whereKey($photoTokenId)->delete();
         }

@@ -147,7 +147,10 @@ Route::prefix('revisor')->middleware('auth', 'revisor')->group(function () {
             $user->tokens()->whereKey($previousTokenId)->delete();
         }
         $token = $user->createToken('fotos-admision');
-        session(['fotos_api_token_id' => $token->accessToken->id]);
+        session([
+            'fotos_api_token_id' => $token->accessToken->id,
+            'fotos_api_token' => $token->plainTextToken,
+        ]);
         return response()->json([
             'token' => $token->plainTextToken,
             'id_proceso' => (int) $user->id_proceso,

@@ -57,10 +57,10 @@
                             </div>
 
                             <div style="overflow: hidden; height:170px; width:140px; margin-right:-10px;">
-                                @if (!empty($fotoBase64))
-                                    <img src="data:{{ $fotoContentType ?? 'image/jpeg' }};base64,{{ $fotoBase64 }}" alt="foto" width="150">
-                                @else
+                                @if (!empty($foto) && is_file($foto))
                                     <img src="{{ $foto }}" alt="foto" width="150">
+                                @elseif (!empty($fotoBase64))
+                                    <img src="data:{{ $fotoContentType ?? 'image/jpeg' }};base64,{{ $fotoBase64 }}" alt="foto" width="150">
                                 @endif
                             </div>
                             {{-- <div ><span style="color:red; font-size:14pt;">DUPLICADO</span></div> --}}

@@ -51,7 +51,14 @@ class InscripcionController extends Controller
             return ['ok' => false, 'status' => 500, 'error' => 'No está configurado el API de fotos.'];
         }
 
-        $fotoToken = $user->createToken('fotos-admision-base64');
+        $fotoTokenPlain = (string) session('fotos_api_token', '');
+        if ($fotoTokenPlain === '') {
+            $fotoToken = $user->createToken('fotos-admision-base64');
+            $fotoTokenPlain = $fotoToken->plainTextToken;
+        } else {
+            $fotoToken = null;
+        }
+
         try {
             $params = ['etapa' => 'inscripcion'];
             if ((int) $user->id_rol === 1 && $procesoFiltro) {
@@ -59,7 +66,7 @@ class InscripcionController extends Controller
             }
 
             $respuesta = Http::accept('image/jpeg')
-                ->withToken($fotoToken->plainTextToken)
+                ->withToken($fotoTokenPlain)
                 ->timeout(12)
                 ->get($baseUrl.'/fotos/jpg/'.rawurlencode($dni), $params);
 
@@ -75,7 +82,19 @@ class InscripcionController extends Controller
             }
 
             $contenido = $respuesta->body();
-            if ($contenido === '' || str_starts_with(ltrim($contenido), '{')) {
+            if ($contenido === '') {
+                return ['ok' => false, 'status' => 502, 'error' => 'El API devolvió una imagen vacía.'];
+            }
+
+            $headerType = strtolower((string) $respuesta->header('Content-Type'));
+            $detectedType = function_exists('finfo_open')
+                ? (new \finfo(FILEINFO_MIME_TYPE))->buffer($contenido)
+                : null;
+
+            if (
+                (!str_contains($headerType, 'image/jpeg') && !str_contains($headerType, 'image/jpg'))
+                && (!in_array($detectedType, ['image/jpeg', 'image/jpg'], true))
+            ) {
                 return ['ok' => false, 'status' => 502, 'error' => 'El API no devolvió una imagen JPEG válida.'];
             }
 
@@ -91,7 +110,9 @@ class InscripcionController extends Controller
             report($e);
             return ['ok' => false, 'status' => 502, 'error' => 'No fue posible conectar con el servicio de fotos.'];
         } finally {
-            $fotoToken->accessToken->delete();
+            if ($fotoToken) {
+                $fotoToken->accessToken->delete();
+            }
         }
     }
 
@@ -600,6 +621,19 @@ class InscripcionController extends Controller
         $fotoContentType = ($fotoResultado['ok'] ?? false) ? $fotoResultado['content_type'] : 'image/jpeg';
         $foto = public_path('/documentos/' . auth()->user()->id_proceso . '/inscripciones/fotos/' . $dni . '.jpg');
 
+        $fotoTemporal = null;
+        if ($fotoBase64) {
+            $directorioTemporal = storage_path('app/temp_fotos');
+            if (!File::exists($directorioTemporal)) {
+                File::makeDirectory($directorioTemporal, 0755, true, true);
+            }
+            $fotoTemporal = $directorioTemporal.'/'.$dni.'.jpg';
+            file_put_contents($fotoTemporal, base64_decode($fotoBase64, true));
+            if (File::exists($fotoTemporal)) {
+                $foto = $fotoTemporal;
+            }
+        }
+
         $huellaIzquierdaPath = public_path('/documentos/' . auth()->user()->id_proceso . '/inscripciones/huellas/' . $dni . '.jpg');
         $huellaDerechaPath = public_path('/documentos/' . auth()->user()->id_proceso . '/inscripciones/huellas/' . $dni . 'x.jpg');
         $huellaIzquierda = File::exists($huellaIzquierdaPath) ? $huellaIzquierdaPath : null;
@@ -613,6 +647,10 @@ class InscripcionController extends Controller
         )->setPaper('A4', 'portrait');
 
         $output = $pdf->output();
+
+        if ($fotoTemporal && File::exists($fotoTemporal)) {
+            File::delete($fotoTemporal);
+        }
 
         $rutaTemp = storage_path('app/temp_' . $dni . '.pdf');
         file_put_contents($rutaTemp, $output);
