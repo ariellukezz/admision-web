@@ -42,20 +42,16 @@ class InscripcionLookupService
     {
 
         return DB::table('pos_temp as temp')
-        ->where('temp.dni', $numeroDocumento)
-        ->select(
-            'temp.dni as dni',
-            'temp.grupo',
-            'temp.numero',
-            'temp.apellido_paterno',
-            'temp.apellido_materno',
-            'temp.nombres',
-            'temp.area',
-            'temp.sede'
-        )
-        ->selectRaw("'INSCRITO' AS estado")
-        ->orderBy('temp.numero', 'asc')
-        ->get();
+            ->where('temp.dni', $numeroDocumento)
+            ->select(
+                'temp.dni as dni',
+                DB::raw('NULL as programa'),
+                DB::raw('NULL as modalidad'),
+                'temp.area as area'
+            )
+            ->selectRaw("'INSCRITO' AS estado")
+            ->selectRaw("NULL AS sexo")
+            ->get();
 
         // return DB::table('inscripciones as ins')
         //     ->join('programa as pro', 'ins.id_programa', '=', 'pro.id')
