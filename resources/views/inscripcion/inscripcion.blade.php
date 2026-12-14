@@ -24,7 +24,7 @@
                     <td align="center">
                         <div>
                         <div style="text-align: center"><span style="font-weight:bold; letter-spacing:.11rem; "> CONSTANCIA DE INSCRIPCIÓN AL EXAMEN {{$data->proceso}}</span></div>
-                        <div style="display: none;"> {{ $nro_carreras = count($carreras_previas) }}  </div>
+                        <div style="display: none;"> {{ $nro_carreras = $nroCarrerasPrevias ?? count($carreras_previas) }}  </div>
                         @if ($nro_carreras == 1 )
                             <div style=" font-weight:bold; text-transform:uppercase; font-family:'helvetica';  font-size:10pt; letter-spacing:.16rem">(Postulante a segunda carrera)</div>
                         @elseif ($nro_carreras == 2 )

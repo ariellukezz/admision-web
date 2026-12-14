@@ -445,6 +445,10 @@ Route::prefix('admin')->middleware('auth','admin')->group(function () {
     //PAGOS
     Route::get('/pagos-banco', fn () => Inertia::render('Admin/Pagos/index'))->name('admin-pagos-banco');
     Route::post('/get-pagos-bn-admision', [PagoBancoController::class, 'getPagosAdmision']);
+    Route::post('/pagos-banco/sincronizar', [PagoBancoController::class, 'actualizarPagosAdmision'])
+        ->middleware('throttle:2,1');
+    Route::post('/pagos-banco/buscar-postulante', [PagoBancoController::class, 'buscarPostulantePago']);
+    Route::post('/pagos-banco/registrar', [PagoBancoController::class, 'registrarPagoManual']);
     //Route::post('/get-pagos-oti', [PagoBancoController::class, 'getPagosOTI']);
     //Route::post('/get-observados-lista', [SancionadoController::class, 'getObservadosLista']);
     //Route::post('/save-observado', [SancionadoController::class, 'save']);

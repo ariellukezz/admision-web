@@ -608,6 +608,30 @@ class InscripcionController extends Controller
             WHERE dni_postulante = ?
         ", [$dni]);
 
+        // La etiqueta depende del total de postulaciones históricas reportadas por OTI.
+        $nroCarrerasPrevias = count($carreras_previas);
+        try {
+            $respuestaCarreras = Http::acceptJson()->timeout(8)->post(
+                'https://service2.unap.edu.pe/TieneCarrerasPrevias/',
+                [
+                    'doc_' => $dni,
+                    'nom_' => 'DIRECCIÓN',
+                    'app_' => 'ADMISIÓN',
+                    'apm_' => 'UNAP',
+                ]
+            );
+
+            $carrerasServicio = $respuestaCarreras->successful() ? $respuestaCarreras->json() : null;
+            if (is_array($carrerasServicio)) {
+                $nroCarrerasPrevias = count($carrerasServicio);
+            }
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('No se pudo consultar el servicio OTI para contar carreras previas en la constancia.', [
+                'dni' => $dni,
+                'error' => $e->getMessage(),
+            ]);
+        }
+
         $datos = DB::select("
             SELECT
                 postulante.nro_doc AS dni,
@@ -669,7 +693,7 @@ class InscripcionController extends Controller
 
         $pdf = Pdf::loadView(
             'inscripcion.inscripcion',
-            compact( 'data', 'carreras_previas', 'foto', 'fotoBase64', 'fotoContentType', 'huellaIzquierda', 'huellaDerecha', 'dia1', 'dia2')
+            compact( 'data', 'carreras_previas', 'nroCarrerasPrevias', 'foto', 'fotoBase64', 'fotoContentType', 'huellaIzquierda', 'huellaDerecha', 'dia1', 'dia2')
         )->setPaper('A4', 'portrait');
 
         $output = $pdf->output();

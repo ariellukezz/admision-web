@@ -5,7 +5,15 @@
   <!-- {{ buscar }} -->
   <row class="flex justify-between mb-4" >
       <div class="mr-3">
-          <a-button type="primary" style="border-radius: 5px; background: #476175; border:none;" @click="showModalPrograma">Agregar</a-button>
+          <a-button type="primary" style="border-radius: 5px; background: #476175; border:none;" @click="abrirIngresoPago">Ingresar pago</a-button>
+          <a-button
+            class="ml-2"
+            :loading="sincronizandoPagos"
+            :disabled="sincronizandoPagos"
+            @click="sincronizarPagos"
+          >
+            Sincronizar pagos
+          </a-button>
       </div>
       <div class="flex justify-between" style="position: relative;" >
         <a-input type="text" placeholder="Buscar" v-model:value="buscar" style="max-width: 300px; padding-left: 10px;">
@@ -75,6 +83,25 @@
   </div>
 
   </div>
+
+  <a-modal v-model:visible="visiblePago" title="Ingreso manual de pago" :confirm-loading="guardandoPago" @ok="guardarPago" ok-text="Guardar pago" cancel-text="Cancelar">
+    <a-form layout="vertical">
+      <a-row :gutter="12">
+        <a-col :span="12"><a-form-item label="Fecha"><a-input v-model:value="pagoManual.fecha" type="date" /></a-form-item></a-col>
+        <a-col :span="12"><a-form-item label="Hora"><a-input v-model:value="pagoManual.hora" type="time" /></a-form-item></a-col>
+        <a-col :span="12"><a-form-item label="Secuencia"><a-input v-model:value="pagoManual.secuencia" /></a-form-item></a-col>
+        <a-col :span="12"><a-form-item label="DNI"><a-input v-model:value="pagoManual.dni" maxlength="8" inputmode="numeric" @input="onDniPagoInput" placeholder="8 dígitos" /></a-form-item></a-col>
+        <a-col :span="24">
+          <a-spin :spinning="buscandoPostulante">
+            <a-alert v-if="postulantePago" type="success" show-icon :message="`${postulantePago.paterno} ${postulantePago.materno} ${postulantePago.nombres}`" :description="`DNI: ${postulantePago.dni}`" />
+            <a-alert v-else-if="mensajeBusquedaPago" type="warning" show-icon :message="mensajeBusquedaPago" />
+          </a-spin>
+        </a-col>
+        <a-col :span="12"><a-form-item label="Concepto"><a-select v-model:value="pagoManual.concepto" placeholder="Selecciona un concepto" :options="conceptosPago" /></a-form-item></a-col>
+        <a-col :span="12"><a-form-item label="Monto"><a-input v-model:value="pagoManual.monto" type="number" min="0.01" step="0.01" /></a-form-item></a-col>
+      </a-row>
+    </a-form>
+  </a-modal>
 
 
   <div>
@@ -183,6 +210,14 @@ import axios from 'axios';
 const buscar = ref("");
 const pagina = ref(1)
 const totalpaginas = ref(null)
+const sincronizandoPagos = ref(false)
+const visiblePago = ref(false)
+const guardandoPago = ref(false)
+const buscandoPostulante = ref(false)
+const postulantePago = ref(null)
+const mensajeBusquedaPago = ref('')
+const conceptosPago = [26, 39, 28, 27].map((codigo) => ({ value: `000000${codigo}`, label: `Concepto ${codigo}` }))
+const pagoManual = reactive({ fecha: '', hora: '', secuencia: '', dni: '', concepto: undefined, monto: '' })
 
 const visible = ref(false);
 const buscarDep = ref("")
@@ -211,6 +246,52 @@ const showModalPrograma = () => {
     observado.motivo = null;
     observado.id_proceso = null;
 };
+
+const abrirIngresoPago = () => {
+  Object.assign(pagoManual, { fecha: '', hora: '', secuencia: '', dni: '', concepto: undefined, monto: '' })
+  postulantePago.value = null
+  mensajeBusquedaPago.value = ''
+  visiblePago.value = true
+}
+
+let timeoutBusquedaPago
+const onDniPagoInput = (event) => {
+  pagoManual.dni = String(event?.target?.value ?? pagoManual.dni).replace(/\D/g, '').slice(0, 8)
+  postulantePago.value = null
+  mensajeBusquedaPago.value = ''
+  clearTimeout(timeoutBusquedaPago)
+  if (pagoManual.dni.length !== 8) return
+  timeoutBusquedaPago = setTimeout(async () => {
+    buscandoPostulante.value = true
+    try {
+      const { data } = await axios.post('/admin/pagos-banco/buscar-postulante', { dni: pagoManual.dni })
+      postulantePago.value = data.datos
+    } catch (error) {
+      mensajeBusquedaPago.value = error.response?.data?.mensaje || 'No se encontró el postulante.'
+    } finally {
+      buscandoPostulante.value = false
+    }
+  }, 250)
+}
+
+const guardarPago = async () => {
+  if (!postulantePago.value) {
+    notification.warning({ message: 'Busca primero un postulante válido por DNI.' })
+    return
+  }
+  guardandoPago.value = true
+  try {
+    const { data } = await axios.post('/admin/pagos-banco/registrar', pagoManual)
+    if (!data.estado) throw new Error(data.mensaje || 'No se pudo registrar el pago.')
+    visiblePago.value = false
+    await getProgramas()
+    notification.success({ message: data.mensaje })
+  } catch (error) {
+    notification.error({ message: 'No se pudo registrar el pago', description: error.response?.data?.message || error.response?.data?.mensaje || error.message })
+  } finally {
+    guardandoPago.value = false
+  }
+}
 
 let timeoutId;
 watch(buscar, ( newValue, oldValue ) => {
@@ -242,6 +323,31 @@ const getProgramas =  async (term = "") => {
     programas.value = res.data.datos.data;
     totalpaginas.value = res.data.datos.total;
 }
+
+const sincronizarPagos = async () => {
+  if (sincronizandoPagos.value) return;
+
+  sincronizandoPagos.value = true;
+  try {
+    const { data } = await axios.post('/admin/pagos-banco/sincronizar');
+    if (!data.estado) {
+      throw new Error(data.mensaje || 'No se pudieron actualizar los pagos.');
+    }
+
+    await getProgramas();
+    notification.success({
+      message: 'Pagos actualizados',
+      description: `Se sincronizaron ${data.sincronizados} registros desde ${data.desde}.`,
+    });
+  } catch (error) {
+    notification.error({
+      message: 'No se pudo sincronizar',
+      description: error.response?.data?.mensaje || error.message || 'Inténtalo nuevamente.',
+    });
+  } finally {
+    sincronizandoPagos.value = false;
+  }
+};
 
 const guardar = async () => {
     const values = await formObservados.value.validateFields();
