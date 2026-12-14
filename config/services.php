@@ -42,7 +42,7 @@ return [
     ],
 
     'fingerlog' => [
-        'base_url' => env('FINGERLOG_API_URL', 'https://biometrico.unap.edu.pe/biometrico/huellas/v2/biometria'),
+        'base_url' => env('FINGERLOG_API_URL', 'https://biometrico.unap.edu.pe/biometrico/huellas/v2/biometria/consulta/huellas'),
         'token' => env('FINGERLOG_API_TOKEN'),
     ],
 
