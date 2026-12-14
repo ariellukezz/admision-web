@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Http;
 use Carbon\Carbon;
 use App\Exports\InscripcionExport;
 use Maatwebsite\Excel\Facades\Excel;
+use GuzzleHttp\Client;
 
 class InscripcionController extends Controller
 {
@@ -678,18 +679,75 @@ class InscripcionController extends Controller
             File::delete($fotoTemporal);
         }
 
-        $rutaCarpeta = public_path('/documentos/' . auth()->user()->id_proceso . '/inscripciones/constancias/');
-
-        if (!File::exists($rutaCarpeta)) {
-            File::makeDirectory($rutaCarpeta, 0755, true);
+        $rutaTemp = tempnam(storage_path('app'), 'inscripcion_');
+        if ($rutaTemp === false) {
+            abort(500, 'No se pudo crear el PDF temporal para la firma.');
         }
-        $rutaFinal = $rutaCarpeta . $dni . '.pdf';
 
-        // La firma electrónica queda desactivada temporalmente.
-        file_put_contents($rutaFinal, $output);
+        $documento = null;
+        try {
+            if (file_put_contents($rutaTemp, $output) === false || filesize($rutaTemp) === 0) {
+                abort(500, 'El PDF temporal no se generó correctamente.');
+            }
 
-        if (!File::exists($rutaFinal) || filesize($rutaFinal) === 0) {
-            abort(500, 'La constancia sin firma no se generó correctamente.');
+            $idUsuarioFirmante = 973;
+            $usuarioFirmante = User::find($idUsuarioFirmante);
+            if (!$usuarioFirmante) {
+                abort(400, 'No existe la cuenta del usuario firmante 973.');
+            }
+
+            $firmanteDni = $usuarioFirmante->dni;
+            if (!$firmanteDni) {
+                abort(400, 'El usuario firmante no tiene DNI configurado.');
+            }
+
+            $passwordFirma = (string) config('app.pass_firma');
+            if ($passwordFirma === '') {
+                abort(500, 'No está configurada la clave del certificado de firma.');
+            }
+
+            $documento = fopen($rutaTemp, 'r');
+            if ($documento === false) {
+                abort(500, 'No se pudo abrir el PDF temporal para la firma.');
+            }
+
+            $client = new Client(['timeout' => 60]);
+            $response = $client->post('https://test-admision.unap.edu.pe/service_firma/firmar-dni/', [
+                'multipart' => [
+                    ['name' => 'dni', 'contents' => $firmanteDni],
+                    ['name' => 'password_p12', 'contents' => $passwordFirma],
+                    ['name' => 'documento', 'contents' => $documento, 'filename' => $dni.'.pdf'],
+                    ['name' => 'url', 'contents' => ''],
+                    ['name' => 'x', 'contents' => '20'],
+                    ['name' => 'y', 'contents' => '195'],
+                    ['name' => 'width', 'contents' => '300'],
+                    ['name' => 'height', 'contents' => '70'],
+                    ['name' => 'firmante', 'contents' => 'Dr. BLadimiro Centeno Herrera'],
+                    ['name' => 'cargo', 'contents' => 'DIRECTOR DE ADMISION'],
+                ],
+            ]);
+
+            $pdfFirmado = $response->getBody()->getContents();
+            if (!str_starts_with($pdfFirmado, '%PDF-')) {
+                abort(502, 'El servicio de firma no devolvió un PDF firmado válido.');
+            }
+
+            $rutaCarpeta = public_path('/documentos/' . auth()->user()->id_proceso . '/inscripciones/constancias/');
+            if (!File::exists($rutaCarpeta)) {
+                File::makeDirectory($rutaCarpeta, 0755, true);
+            }
+
+            $rutaFinal = $rutaCarpeta . $dni . '.pdf';
+            if (file_put_contents($rutaFinal, $pdfFirmado) === false || filesize($rutaFinal) === 0) {
+                abort(500, 'No se pudo guardar la constancia firmada.');
+            }
+        } finally {
+            if (is_resource($documento)) {
+                fclose($documento);
+            }
+            if (File::exists($rutaTemp)) {
+                File::delete($rutaTemp);
+            }
         }
 
         return response()->file($rutaFinal);
