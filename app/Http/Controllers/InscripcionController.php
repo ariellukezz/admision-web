@@ -153,11 +153,15 @@ class InscripcionController extends Controller
             return $resultado;
         }
 
+        $endpoint = str_ends_with($baseUrl, '/consulta/huellas')
+            ? $baseUrl
+            : $baseUrl.'/consulta/huellas';
+
         try {
             $consulta = Http::acceptJson()
                 ->withToken($token)
                 ->timeout(6)
-                ->post($baseUrl.'/consulta/huellas', [
+                ->post($endpoint, [
                     'dni' => $dni,
                     'proceso_id' => $idProceso,
                     'etapa' => 'inscripcion',
