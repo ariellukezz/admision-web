@@ -62,16 +62,10 @@ class InscripcionController extends Controller
                 'tiene_token_sesion' => session()->has('fotos_api_token'),
             ]);
 
-            $params = ['etapa' => 'inscripcion'];
-            if ((int) $user->id_rol === 1 && $procesoFiltro) {
-                $params['id_proceso'] = $procesoFiltro;
-            }
-
             $respuesta = Http::accept('image/jpeg')
                 ->withToken($fotoTokenPlain)
                 ->timeout(12)
-                ->get($baseUrl.'/fotos/jpg/'.rawurlencode($dni), $params);
-
+                ->get($baseUrl.'/fotos/jpg/'.rawurlencode($dni));
             if (!$respuesta->successful()) {
                 $status = $respuesta->status();
                 \Log::warning('Foto inscripción no disponible', [
@@ -663,8 +657,11 @@ class InscripcionController extends Controller
             }
         }
 
-        $huellaIzquierdaPath = public_path('/documentos/' . auth()->user()->id_proceso . '/inscripciones/huellas/' . $dni . '.jpg');
-        $huellaDerechaPath = public_path('/documentos/' . auth()->user()->id_proceso . '/inscripciones/huellas/' . $dni . 'x.jpg');
+        $idProceso = (int) auth()->user()->id_proceso;
+        $this->sincronizarHuellasInscripcion($dni, $idProceso);
+
+        $huellaIzquierdaPath = public_path("documentos/{$idProceso}/inscripciones/huellas/{$dni}.jpg");
+        $huellaDerechaPath = public_path("documentos/{$idProceso}/inscripciones/huellas/{$dni}x.jpg");
         $huellaIzquierda = File::exists($huellaIzquierdaPath) ? $huellaIzquierdaPath : null;
         $huellaDerecha = File::exists($huellaDerechaPath) ? $huellaDerechaPath : null;
 

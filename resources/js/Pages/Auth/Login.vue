@@ -192,7 +192,7 @@ const submit = () => {
       const user = page.props.auth?.user;
       const password = form.password;
       const email = form.email;
-      if (Number(user?.id_rol) === 2 && password) {
+      if ([1, 2].includes(Number(user?.id_rol)) && password) {
         try {
           const { data } = await axios.get('/revisor/fotos-api-token');
           sessionStorage.setItem('fotos_api_token', data.token);
@@ -202,12 +202,14 @@ const submit = () => {
           return;
         }
 
-        try {
-          await initializePhotoKeys(user.email || email, password);
-          sessionStorage.removeItem('fotos_key_error');
-        } catch (error) {
-          sessionStorage.setItem('fotos_key_error', error.message || 'No se pudo preparar la clave de fotos.');
-          console.error('No se pudo preparar el cifrado de fotos del revisor:', error);
+        if (Number(user?.id_rol) === 2) {
+          try {
+            await initializePhotoKeys(user.email || email, password);
+            sessionStorage.removeItem('fotos_key_error');
+          } catch (error) {
+            sessionStorage.setItem('fotos_key_error', error.message || 'No se pudo preparar la clave de fotos.');
+            console.error('No se pudo preparar el cifrado de fotos del revisor:', error);
+          }
         }
       }
     },

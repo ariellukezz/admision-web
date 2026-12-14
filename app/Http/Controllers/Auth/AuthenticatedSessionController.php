@@ -60,7 +60,7 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerate();
 
-        if ((int) $user->id_rol === 2) {
+        if (in_array((int) $user->id_rol, [1, 2], true)) {
             $baseUrl = rtrim((string) config('services.photos.base_url'), '/');
             if ($baseUrl !== '') {
                 try {
