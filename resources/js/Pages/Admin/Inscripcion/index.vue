@@ -312,19 +312,23 @@ const columnsInscripcion = [
 const imprimirPDF = (dni, proc) => {
   var iframe = document.createElement('iframe');
   iframe.style.display = "none";
-  iframe.src = baseUrl + '/documentos/' + proc + '/inscripciones/constancias/' + dni + '.pdf';
+  iframe.onload = () => {
+    iframe.contentWindow.focus();
+    iframe.contentWindow.print();
+  };
+  iframe.src = baseUrl + '/documentos/' + proc + '/inscripciones/constancias/' + dni + '.pdf?v=' + Date.now();
   document.body.appendChild(iframe);
-  iframe.contentWindow.focus();
-  iframe.contentWindow.print();
 };
 
 const recargar = (dni) => {
   var iframe = document.createElement('iframe');
   iframe.style.display = "none";
-  iframe.src = baseUrl + '/admin/pdf-inscripción/' + dni;
+  iframe.onload = () => {
+    iframe.contentWindow.focus();
+    iframe.contentWindow.print();
+  };
+  iframe.src = baseUrl + '/admin/pdf-inscripción/' + dni + '?regenerar=' + Date.now();
   document.body.appendChild(iframe);
-  iframe.contentWindow.focus();
-  iframe.contentWindow.print();
 };
 
 const descargarExcel = async () => {
