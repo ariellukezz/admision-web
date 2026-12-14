@@ -49,7 +49,7 @@ class InscripcionController extends Controller
             return ['ok' => false, 'status' => 500, 'error' => 'No está configurado el API de fotos.'];
         }
 
-        $fotoTokenPlain = (string) session('fotos_api_token', '');
+        $fotoTokenPlain = (string) (session('fotos_api_token') ?: config('services.photos.token', ''));
         if ($fotoTokenPlain === '') {
             return ['ok' => false, 'status' => 401, 'error' => 'No hay token autorizado del servicio de fotos en la sesión.'];
         }
@@ -70,7 +70,7 @@ class InscripcionController extends Controller
             $respuesta = Http::accept('image/jpeg')
                 ->withToken($fotoTokenPlain)
                 ->timeout(12)
-                ->get($baseUrl.'/fotos/jpg/'.rawurlencode($dni));
+                ->get($baseUrl.'/fotos/jpg/'.rawurlencode($dni), $params);
 
             if (!$respuesta->successful()) {
                 $status = $respuesta->status();
@@ -281,8 +281,10 @@ class InscripcionController extends Controller
             JOIN departamento ON ubigeo.id_departamento = departamento.id
             JOIN provincia ON ubigeo.id_provincia = provincia.id
             JOIN distritos ON ubigeo.id_distrito = distritos.id
-            WHERE postulante.nro_doc = $dni AND postulante.estado = 1
-            AND pre_inscripcion.id_proceso = ". auth()->user()->id_proceso);
+            WHERE postulante.nro_doc = ? AND postulante.estado = 1
+            AND pre_inscripcion.id_proceso = ?",
+                [$dni, auth()->user()->id_proceso]
+            );
             if(count($res) > 0 ){
                 $resultadoHuellas = $this->sincronizarHuellasInscripcion(
                     $dni,

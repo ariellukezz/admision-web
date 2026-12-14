@@ -48,5 +48,6 @@ return [
 
     'photos' => [
         'base_url' => env('PHOTO_API_URL', env('VITE_PHOTO_API_URL', 'https://biometrico.unap.edu.pe/biometrico/fotos-api')),
+        'token' => env('FOTOS_API_TOKEN'),
     ],
 ];
