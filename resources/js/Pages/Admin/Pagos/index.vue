@@ -14,6 +14,14 @@
           >
             Sincronizar pagos
           </a-button>
+          <a-button
+            class="ml-2"
+            :loading="vinculandoPagos"
+            :disabled="vinculandoPagos"
+            @click="vincularPagos"
+          >
+            Vincular pagos por DNI
+          </a-button>
       </div>
       <div class="flex justify-between" style="position: relative;" >
         <a-input type="text" placeholder="Buscar" v-model:value="buscar" style="max-width: 300px; padding-left: 10px;">
@@ -211,6 +219,7 @@ const buscar = ref("");
 const pagina = ref(1)
 const totalpaginas = ref(null)
 const sincronizandoPagos = ref(false)
+const vinculandoPagos = ref(false)
 const visiblePago = ref(false)
 const guardandoPago = ref(false)
 const buscandoPostulante = ref(false)
@@ -348,6 +357,27 @@ const sincronizarPagos = async () => {
     sincronizandoPagos.value = false;
   }
 };
+
+const vincularPagos = async () => {
+  if (vinculandoPagos.value) return
+  vinculandoPagos.value = true
+  try {
+    const { data } = await axios.post('/admin/pagos-banco/vincular-dni')
+    if (!data.estado) throw new Error(data.mensaje || 'No se pudieron vincular los pagos.')
+    await getProgramas()
+    notification.success({
+      message: 'Vinculación completada',
+      description: `Se vincularon ${data.actualizados} pagos desde el 01/12/2026: S/ 20 de prospecto, S/ 200 para colegio público y S/ 350 para privado.`,
+    })
+  } catch (error) {
+    notification.error({
+      message: 'No se pudieron vincular los pagos',
+      description: error.response?.data?.mensaje || error.message || 'Inténtalo nuevamente.',
+    })
+  } finally {
+    vinculandoPagos.value = false
+  }
+}
 
 const guardar = async () => {
     const values = await formObservados.value.validateFields();

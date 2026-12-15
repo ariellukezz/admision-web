@@ -449,6 +449,8 @@ Route::prefix('admin')->middleware('auth','admin')->group(function () {
         ->middleware('throttle:2,1');
     Route::post('/pagos-banco/buscar-postulante', [PagoBancoController::class, 'buscarPostulantePago']);
     Route::post('/pagos-banco/registrar', [PagoBancoController::class, 'registrarPagoManual']);
+    Route::post('/pagos-banco/vincular-dni', [PagoBancoController::class, 'vincularPagosPorDni'])
+        ->middleware('throttle:2,1');
     //Route::post('/get-pagos-oti', [PagoBancoController::class, 'getPagosOTI']);
     //Route::post('/get-observados-lista', [SancionadoController::class, 'getObservadosLista']);
     //Route::post('/save-observado', [SancionadoController::class, 'save']);

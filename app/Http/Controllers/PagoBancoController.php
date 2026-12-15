@@ -175,8 +175,9 @@ class PagoBancoController extends Controller
       'monto' => ['required', 'numeric', 'gt:0', 'max:999999.99'],
     ]);
 
-    $postulante = DB::table('postulante')->where('nro_doc', $datos['dni'])->first();
-    $existe = DB::table('banco_pagos')
+    $baseDatosPrincipal = DB::connection('mysql');
+    $postulante = $baseDatosPrincipal->table('postulante')->where('nro_doc', $datos['dni'])->first();
+    $existe = $baseDatosPrincipal->table('banco_pagos')
       ->where('secuencia', $datos['secuencia'])
       ->whereRaw('RIGHT(num_doc, 8) = ?', [$datos['dni']])
       ->exists();
@@ -185,20 +186,89 @@ class PagoBancoController extends Controller
       return response()->json(['estado' => false, 'mensaje' => 'Ya existe un pago con esa secuencia y DNI.'], 422);
     }
 
-    DB::table('banco_pagos')->insert([
-      'secuencia' => $datos['secuencia'],
-      'num_doc' => $datos['dni'],
-      'concepto' => $datos['concepto'],
-      'imp_pag' => $datos['monto'],
-      'fch_pag' => $datos['fecha'],
-      'hra_pag' => $datos['hora'].':00',
-      'nom_cli' => trim($postulante->primer_apellido.' '.$postulante->segundo_apellido.' '.$postulante->nombres),
-      'estado' => 0,
-      'created_at' => now(),
-      'updated_at' => now(),
-    ]);
+    try {
+      $baseDatosPrincipal->table('banco_pagos')->insert([
+        'cod_uni' => '',
+        'num_mat' => '',
+        'secuencia' => $datos['secuencia'],
+        'tip_doc' => '',
+        'situacion' => '',
+        'concepto' => $datos['concepto'],
+        'tip_per' => '',
+        'sede' => '',
+        'num_doc' => $datos['dni'],
+        'imp_pag' => $datos['monto'],
+        'tip_pag' => '',
+        'for_pag' => '',
+        'fch_pag' => $datos['fecha'],
+        'hra_pag' => $datos['hora'].':00',
+        'cod_caj' => '',
+        'cod_age' => '',
+        'num_che' => '',
+        'cod_ban' => '',
+        'con_pag' => '',
+        'fch_env' => null,
+        'nom_cli' => trim($postulante->primer_apellido.' '.$postulante->segundo_apellido.' '.$postulante->nombres),
+        'cuenta' => '',
+        'ano_aca' => now()->format('Y'),
+        'per_aca' => '',
+        'estado' => 0,
+        'fecha_usado' => null,
+        'id_usuario' => null,
+        'id_proceso' => null,
+        'dni_postulante' => $datos['dni'],
+        'created_at' => now(),
+        'updated_at' => now(),
+      ]);
+    } catch (\Throwable $exception) {
+      report($exception);
+      return response()->json([
+        'estado' => false,
+        'mensaje' => 'No se pudo guardar el pago. Revisa los datos y vuelve a intentarlo.',
+      ], 500);
+    }
 
     return response()->json(['estado' => true, 'mensaje' => 'Pago registrado correctamente.']);
+  }
+
+  public function vincularPagosPorDni()
+  {
+    try {
+      // Solo enlaza pagos aún no asociados, con DNI presente en postulante,
+      // desde diciembre de 2026 y con los importes indicados por Admisión.
+      $actualizados = DB::connection('mysql')->table('banco_pagos as bp')
+        ->join('postulante as p', DB::raw('RIGHT(bp.num_doc, 8)'), '=', 'p.nro_doc')
+        ->leftJoin('colegios as c', 'c.id', '=', 'p.id_colegio')
+        ->where('bp.fch_pag', '>=', '2026-12-01')
+        ->whereIn('bp.concepto', ['00000026', '00000039', '00000028', '00000027'])
+        ->where(function ($query) {
+          $query->where('bp.imp_pag', 20)
+            ->orWhere(function ($query) {
+              $query->where('bp.imp_pag', 200)
+                ->where('c.gestion', 'LIKE', 'PÚBLICA%');
+            })
+            ->orWhere(function ($query) {
+              $query->where('bp.imp_pag', 350)
+                ->where('c.gestion', 'PRIVADA');
+            });
+        })
+        ->where(function ($query) {
+          $query->whereNull('bp.dni_postulante')->orWhere('bp.dni_postulante', '');
+        })
+        ->update(['bp.dni_postulante' => DB::raw('p.nro_doc')]);
+
+      return response()->json([
+        'estado' => true,
+        'actualizados' => $actualizados,
+        'desde' => '2026-12-01',
+      ]);
+    } catch (\Throwable $exception) {
+      report($exception);
+      return response()->json([
+        'estado' => false,
+        'mensaje' => 'No se pudieron vincular los pagos en la base de datos principal.',
+      ], 500);
+    }
   }
 
   public function actualizarPagosAdmision()
