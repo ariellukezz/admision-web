@@ -776,7 +776,6 @@ class ReporteController extends Controller
         // Banco
         $bancoPagos = DB::table('banco_pagos as bp')
             ->select('bp.secuencia as operacion', 'bp.fch_pag as fecha', 'bp.imp_pag as monto')
-            ->where('bp.fch_pag', '>=', '2026-12-01')
             ->whereIn('bp.concepto', ['00000026', '00000039', '00000028', '00000027'])
             ->whereIn('bp.imp_pag', $montosPermitidos)
             ->whereRaw('RIGHT(bp.num_doc, 8) = ?', [$dni])
@@ -799,7 +798,7 @@ class ReporteController extends Controller
 
         // Caja
         try {
-            $response = Http::get('http://tesoreria.unap.edu.pe/services/document/?w=' . $dni . '&d=2026-12-01');
+            $response = Http::get('http://tesoreria.unap.edu.pe/services/document/?w=' . $dni);
             if ($response->successful()) {
                 $datosCaja = $response->json('data');
                 if (is_array($datosCaja)) {
