@@ -185,8 +185,51 @@ class PagoSimulacroController extends Controller
 
 
     public function insertarPago(Request $request)
-    {   $req = $request['pag'];
-        
+    {
+        if ($request->has('pagos')) {
+            $datos = $request->validate([
+                'pagos' => ['required', 'array', 'min:1'],
+                'pagos.*.dni' => ['required', 'digits:8'],
+                'pagos.*.operacion' => ['required', 'string', 'max:100'],
+                'pagos.*.fecha' => ['required', 'date'],
+                'pagos.*.monto' => ['required', 'numeric', 'gt:0'],
+                'pagos.*.medio' => ['required', 'in:Banco,Caja,BN'],
+            ]);
+
+            $proceso = auth()->user()->id_proceso;
+            $registrados = DB::transaction(function () use ($datos, $proceso) {
+                $cantidad = 0;
+                foreach ($datos['pagos'] as $pago) {
+                    $yaRegistrado = DB::table('pagos_general')
+                        ->where('operacion', $pago['operacion'])
+                        ->where('proceso', $proceso)
+                        ->exists();
+
+                    if ($yaRegistrado) continue;
+
+                    DB::table('pagos_general')->insert([
+                        'dni' => $pago['dni'],
+                        'operacion' => $pago['operacion'],
+                        'fecha' => $pago['fecha'],
+                        'monto' => $pago['monto'],
+                        'medio' => $pago['medio'],
+                        'proceso' => $proceso,
+                    ]);
+                    $cantidad++;
+                }
+                return $cantidad;
+            });
+
+            return response()->json([
+                'type' => 'success',
+                'titulo' => 'PAGOS REGISTRADOS',
+                'mensaje' => "Se registraron {$registrados} de ".count($datos['pagos']).' pago(s).',
+                'registrados' => $registrados,
+            ], 201);
+        }
+
+        $req = $request['pag'];
+
         DB::table('pagos_general')->insert([
             'dni' => $req['dni'],
             'operacion' => $req['operacion'],

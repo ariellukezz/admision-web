@@ -20,7 +20,13 @@
             :disabled="vinculandoPagos"
             @click="vincularPagos"
           >
-            Vincular pagos por DNI
+            Vincular pagos masivamente
+          </a-button>
+          <a-button
+            class="ml-2"
+            @click="abrirVinculacionPagos"
+          >
+            Revisar pagos pendientes
           </a-button>
       </div>
       <div class="flex justify-between" style="position: relative;" >
@@ -366,8 +372,8 @@ const vincularPagos = async () => {
     if (!data.estado) throw new Error(data.mensaje || 'No se pudieron vincular los pagos.')
     await getProgramas()
     notification.success({
-      message: 'Vinculación completada',
-      description: `Se vincularon ${data.actualizados} pagos desde el 01/12/2026: S/ 20 de prospecto, S/ 200 para colegio público y S/ 350 para privado.`,
+      message: 'Vinculación masiva completada',
+      description: `Se vincularon ${data.actualizados} pagos desde el 01/12/2026: S/20 de prospecto, S/200 para colegio público y S/350 para privado.`,
     })
   } catch (error) {
     notification.error({
@@ -378,6 +384,8 @@ const vincularPagos = async () => {
     vinculandoPagos.value = false
   }
 }
+
+const abrirVinculacionPagos = () => window.location.assign('/admin/errores-datos')
 
 const guardar = async () => {
     const values = await formObservados.value.validateFields();

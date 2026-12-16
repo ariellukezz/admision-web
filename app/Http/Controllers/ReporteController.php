@@ -761,18 +761,32 @@ class ReporteController extends Controller
     public function buscarPagosDNI($dni)
     {
         $pagos = [];
+        $gestionColegio = DB::table('postulante as pos')
+            ->leftJoin('colegios as col', 'col.id', '=', 'pos.id_colegio')
+            ->where('pos.nro_doc', $dni)
+            ->value('col.gestion');
+        $gestionNormalizada = mb_strtoupper(trim((string) $gestionColegio), 'UTF-8');
+        $montosPermitidos = [20];
+        if (str_starts_with($gestionNormalizada, 'PÚBLICA')) {
+            $montosPermitidos[] = 200;
+        } elseif ($gestionNormalizada === 'PRIVADA') {
+            $montosPermitidos[] = 350;
+        }
 
         // Banco
-        $bancoPagos = DB::select("
-            SELECT bp.secuencia AS operacion, bp.fch_pag AS fecha, bp.imp_pag AS monto
-            FROM banco_pagos bp
-            WHERE bp.fch_pag > '2025-12-01'
-            AND bp.concepto IN ('00000026', '00000039', '00000028', '00000027')
-            AND substr(bp.num_doc, 8, 8) = ?
-            AND NOT EXISTS (
-                SELECT 1 FROM pagos_general pg WHERE pg.operacion = bp.secuencia
-            )
-        ", [$dni]);
+        $bancoPagos = DB::table('banco_pagos as bp')
+            ->select('bp.secuencia as operacion', 'bp.fch_pag as fecha', 'bp.imp_pag as monto')
+            ->where('bp.fch_pag', '>=', '2026-12-01')
+            ->whereIn('bp.concepto', ['00000026', '00000039', '00000028', '00000027'])
+            ->whereIn('bp.imp_pag', $montosPermitidos)
+            ->whereRaw('RIGHT(bp.num_doc, 8) = ?', [$dni])
+            ->whereNotExists(function ($query) {
+                $query->selectRaw('1')
+                    ->from('pagos_general as pg')
+                    ->whereColumn('pg.operacion', 'bp.secuencia');
+            })
+            ->orderBy('bp.fch_pag')
+            ->get();
 
         foreach ($bancoPagos as $bp) {
             $pagos[] = [
@@ -785,7 +799,7 @@ class ReporteController extends Controller
 
         // Caja
         try {
-            $response = Http::get('http://tesoreria.unap.edu.pe/services/document/?w=' . $dni . '&d=2025-12-01');
+            $response = Http::get('http://tesoreria.unap.edu.pe/services/document/?w=' . $dni . '&d=2026-12-01');
             if ($response->successful()) {
                 $datosCaja = $response->json('data');
                 if (is_array($datosCaja)) {
@@ -796,7 +810,8 @@ class ReporteController extends Controller
                         ->toArray();
                     foreach ($datosCaja as $item) {
                         $operacion = $item['paymentTitle'] ?? null;
-                        if ($operacion && !in_array($operacion, $pagadosCaja)) {
+                        $montoCaja = (float) ($item['paymentAmount'] ?? 0);
+                        if ($operacion && !in_array($operacion, $pagadosCaja) && in_array($montoCaja, $montosPermitidos)) {
                             $pagos[] = [
                                 'origen' => 'Caja',
                                 'operacion' => $operacion,

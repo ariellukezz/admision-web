@@ -133,29 +133,15 @@
             :data-source="pagosEncontrados"
             :pagination="false"
             size="small"
-            :row-key="(r, idx) => idx"
-          >
-            <template #bodyCell="{ column, record: pago }">
-              <template v-if="column.key === 'accion'">
-                <a-button
-                  type="primary"
-                  size="small"
-                  :loading="pago.operacion === rectificarForm.operacion && rectificarLoading"
-                  :disabled="pagoSeleccionado && pago.operacion !== rectificarForm.operacion"
-                  style="border-radius: 5px; background: #52c41a; border: none;"
-                  @click.stop="seleccionarPago(pago)"
-                >
-                  {{ pago.operacion === rectificarForm.operacion && pagoSeleccionado ? 'Seleccionado' : 'Seleccionar' }}
-                </a-button>
-              </template>
-            </template>
-          </a-table>
+            :row-key="pagoKey"
+            :row-selection="pagoRowSelection"
+          />
         </div>
         <div v-else-if="!buscandoPagos && pagosBuscados" style="margin-bottom: 16px; text-align: center; padding: 8px; color: var(--card-muted, #64748b); font-size: 0.85rem; border: 1px dashed var(--card-border, #e2e8f0); border-radius: 6px;">
           No se encontraron pagos disponibles.
         </div>
 
-        <div v-if="pagoSeleccionado" style="text-align: right; margin-top: 16px;">
+        <div v-if="pagosSeleccionados.length > 0" style="text-align: right; margin-top: 16px;">
           <a-button @click="rectificarVisible = false" style="margin-right: 8px;">Cancelar</a-button>
           <a-button
             type="primary"
@@ -163,7 +149,7 @@
             style="border-radius: 5px; background: #096dd9; border: none;"
             @click="guardarRectificacion"
           >
-            Registrar Pago
+            Registrar {{ pagosSeleccionados.length }} pago(s)
           </a-button>
         </div>
       </div>
@@ -202,7 +188,7 @@ const rectificarForm = ref({
 const buscandoPagos = ref(false);
 const pagosBuscados = ref(false);
 const pagosEncontrados = ref([]);
-const pagoSeleccionado = ref(false);
+const pagosSeleccionados = ref([]);
 const reniecSeleccionados = ref([]);
 const actualizandoLote = ref(false);
 
@@ -211,8 +197,13 @@ const pagosDisponiblesColumns = [
   { title: 'N° Operación', dataIndex: 'operacion', key: 'operacion', width: 140 },
   { title: 'Fecha', dataIndex: 'fecha', key: 'fecha', width: 120 },
   { title: 'Monto', dataIndex: 'monto', key: 'monto', width: 100 },
-  { title: '', key: 'accion', width: 100 },
 ];
+
+const pagoKey = (pago) => `${pago.origen}:${pago.operacion}`;
+const pagoRowSelection = computed(() => ({
+  selectedRowKeys: pagosSeleccionados.value,
+  onChange: (keys) => { pagosSeleccionados.value = keys; },
+}));
 
 const detalleColumns = computed(() => {
   const base = [
@@ -323,7 +314,7 @@ const abrirRectificar = async (record) => {
   };
   pagosEncontrados.value = [];
   pagosBuscados.value = false;
-  pagoSeleccionado.value = false;
+  pagosSeleccionados.value = [];
   rectificarVisible.value = true;
 
   buscandoPagos.value = true;
@@ -338,14 +329,6 @@ const abrirRectificar = async (record) => {
     buscandoPagos.value = false;
     pagosBuscados.value = true;
   }
-};
-
-const seleccionarPago = (pago) => {
-  rectificarForm.value.operacion = pago.operacion || '';
-  rectificarForm.value.fecha = pago.fecha ? String(pago.fecha).substring(0, 10) : '';
-  rectificarForm.value.monto = pago.monto || '';
-  rectificarForm.value.medio = pago.origen === 'Banco' ? 'Banco' : 'Caja';
-  pagoSeleccionado.value = true;
 };
 
 const actualizarReniec = async (record) => {
@@ -392,22 +375,24 @@ const actualizarLoteReniec = async () => {
 
 const guardarRectificacion = async () => {
   const f = rectificarForm.value;
-  if (!f.operacion || !f.fecha || !f.monto) {
-    notification.warning({ message: 'Campos requeridos', description: 'Complete operación, fecha y monto.' });
+  const pagosARegistrar = pagosEncontrados.value
+    .filter((pago) => pagosSeleccionados.value.includes(pagoKey(pago)))
+    .map((pago) => ({
+      dni: f.dni,
+      operacion: pago.operacion,
+      fecha: pago.fecha ? String(pago.fecha).substring(0, 10) : '',
+      monto: pago.monto,
+      medio: pago.origen === 'Banco' ? 'Banco' : 'Caja',
+    }));
+
+  if (pagosARegistrar.length === 0 || pagosARegistrar.some((pago) => !pago.operacion || !pago.fecha || !pago.monto)) {
+    notification.warning({ message: 'Selecciona pagos válidos', description: 'Selecciona al menos un comprobante con operación, fecha e importe.' });
     return;
   }
   rectificarLoading.value = true;
   try {
-    const res = await axios.post('/insertar-pago', {
-      pag: {
-        dni: f.dni,
-        operacion: f.operacion,
-        fecha: f.fecha,
-        monto: f.monto,
-        medio: f.medio,
-      },
-    });
-    notification.success({ message: 'Pago registrado', description: 'El pago se registró correctamente.' });
+    await axios.post('/insertar-pago', { pagos: pagosARegistrar });
+    notification.success({ message: 'Pagos registrados', description: `Se registraron ${pagosARegistrar.length} pago(s) para el postulante.` });
     rectificarVisible.value = false;
     // Refrescar detalle y resumen
     const item = resumen.value.find(r => r.key === detalleKey.value);

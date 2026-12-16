@@ -234,8 +234,6 @@ class PagoBancoController extends Controller
   public function vincularPagosPorDni()
   {
     try {
-      // Solo enlaza pagos aún no asociados, con DNI presente en postulante,
-      // desde diciembre de 2026 y con los importes indicados por Admisión.
       $actualizados = DB::connection('mysql')->table('banco_pagos as bp')
         ->join('postulante as p', DB::raw('RIGHT(bp.num_doc, 8)'), '=', 'p.nro_doc')
         ->leftJoin('colegios as c', 'c.id', '=', 'p.id_colegio')
