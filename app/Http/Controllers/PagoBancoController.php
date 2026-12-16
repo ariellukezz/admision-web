@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 use App\Models\PagoBanco;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Http;
 use App\Models\PagoOTI;
 use Carbon\Carbon;
 use DB;
@@ -233,32 +234,105 @@ class PagoBancoController extends Controller
 
   public function vincularPagosPorDni()
   {
+    $db = DB::connection('mysql');
+    $proceso = (int) auth()->user()->id_proceso;
+    $conceptos = ['00000026', '00000027', '00000028', '00000039'];
+    $desde = '2026-12-01';
+    $bancoRegistrados = 0;
+    $cajaRegistrados = 0;
+    $serviciosFallidos = 0;
+
     try {
-      $actualizados = DB::connection('mysql')->table('banco_pagos as bp')
+      $pagosBanco = $db->table('banco_pagos as bp')
         ->join('postulante as p', DB::raw('RIGHT(bp.num_doc, 8)'), '=', 'p.nro_doc')
-        ->leftJoin('colegios as c', 'c.id', '=', 'p.id_colegio')
+        ->join('inscripciones as ins', 'ins.id_postulante', '=', 'p.id')
         ->where('bp.fch_pag', '>=', '2026-12-01')
-        ->whereIn('bp.concepto', ['00000026', '00000039', '00000028', '00000027'])
-        ->where(function ($query) {
-          $query->where('bp.imp_pag', 20)
-            ->orWhere(function ($query) {
-              $query->where('bp.imp_pag', 200)
-                ->where('c.gestion', 'LIKE', 'PÚBLICA%');
-            })
-            ->orWhere(function ($query) {
-              $query->where('bp.imp_pag', 350)
-                ->where('c.gestion', 'PRIVADA');
-            });
-        })
-        ->where(function ($query) {
-          $query->whereNull('bp.dni_postulante')->orWhere('bp.dni_postulante', '');
-        })
-        ->update(['bp.dni_postulante' => DB::raw('p.nro_doc')]);
+        ->whereIn('bp.concepto', $conceptos)
+        ->where('ins.id_proceso', $proceso)
+        ->where('ins.estado', 0)
+        ->select('bp.secuencia', 'bp.imp_pag', 'bp.fch_pag', 'bp.concepto', 'p.nro_doc', 'ins.id_programa')
+        ->distinct()
+        ->get();
+
+      $dnis = [];
+      foreach ($pagosBanco as $pago) {
+        $dnis[$pago->nro_doc] = true;
+        $yaVinculado = $db->table('pagos_general')->where('operacion', $pago->secuencia)->exists();
+        if (!$yaVinculado) {
+          $medicoPermitido = $pago->concepto !== '00000039' || in_array((int) $pago->id_programa, [16, 38], true);
+          if (!$medicoPermitido) continue;
+
+          $db->table('pagos_general')->insert([
+            'dni' => $pago->nro_doc,
+            'operacion' => $pago->secuencia,
+            'fecha' => $pago->fch_pag,
+            'monto' => $pago->imp_pag,
+            'medio' => 'Banco',
+            'proceso' => $proceso,
+          ]);
+          $db->table('banco_pagos')->where('secuencia', $pago->secuencia)
+            ->whereRaw('RIGHT(num_doc, 8) = ?', [$pago->nro_doc])
+            ->update(['dni_postulante' => $pago->nro_doc]);
+          $bancoRegistrados++;
+        }
+      }
+
+      foreach (array_keys($dnis) as $dni) {
+        try {
+          $response = Http::timeout(6)->acceptJson()->get(
+            'http://tesoreria.unap.edu.pe/services/document/',
+            ['w' => $dni, 'd' => $desde]
+          );
+          if (!$response->successful() || !is_array($response->json('data'))) {
+            $serviciosFallidos++;
+            continue;
+          }
+
+          $programas = $db->table('inscripciones')
+            ->join('postulante', 'postulante.id', '=', 'inscripciones.id_postulante')
+            ->where('postulante.nro_doc', $dni)
+            ->where('inscripciones.id_proceso', $proceso)
+            ->where('inscripciones.estado', 0)
+            ->pluck('inscripciones.id_programa')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+          foreach ($response->json('data') as $item) {
+            $operacion = trim((string) ($item['paymentTitle'] ?? ''));
+            $fecha = $item['paymentDatetime'] ?? null;
+            $monto = (float) ($item['paymentAmount'] ?? 0);
+            if (!$operacion || !$fecha || $monto <= 0 || $db->table('pagos_general')->where('operacion', $operacion)->exists()) continue;
+
+            $conceptoCaja = trim((string) ($item['concepto'] ?? $item['description'] ?? $item['paymentConcept'] ?? ''));
+            $esMedico = str_contains($conceptoCaja, '039') || ($monto >= 30 && $monto <= 31.99);
+            $esCarpeta = str_contains($conceptoCaja, '028') || ($monto >= 20 && $monto <= 21.99);
+            $esDerechoAdmision = preg_match('/(?:026|027)/', $conceptoCaja) === 1 || ($monto >= 200 && $monto <= 201.99);
+            if ($esMedico && !array_intersect($programas, [16, 38])) continue;
+            if (!$esMedico && !$esCarpeta && !$esDerechoAdmision) continue;
+
+            $db->table('pagos_general')->insert([
+              'dni' => $dni,
+              'operacion' => $operacion,
+              'fecha' => $fecha,
+              'monto' => $item['paymentAmount'],
+              'medio' => 'Caja',
+              'proceso' => $proceso,
+            ]);
+            $cajaRegistrados++;
+          }
+        } catch (\Throwable $exception) {
+          $serviciosFallidos++;
+          report($exception);
+        }
+      }
 
       return response()->json([
         'estado' => true,
-        'actualizados' => $actualizados,
-        'desde' => '2026-12-01',
+        'actualizados' => $bancoRegistrados + $cajaRegistrados,
+        'banco' => $bancoRegistrados,
+        'caja' => $cajaRegistrados,
+        'servicios_fallidos' => $serviciosFallidos,
+        'desde' => $desde,
       ]);
     } catch (\Throwable $exception) {
       report($exception);

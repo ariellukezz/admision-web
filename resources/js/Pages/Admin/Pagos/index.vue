@@ -373,7 +373,7 @@ const vincularPagos = async () => {
     await getProgramas()
     notification.success({
       message: 'Vinculación masiva completada',
-      description: `Se vincularon ${data.actualizados} pagos desde el 01/12/2026: S/20 de prospecto, S/200 para colegio público y S/350 para privado.`,
+      description: `Banco: ${data.banco}; Caja: ${data.caja}. Total: ${data.actualizados}.${data.servicios_fallidos ? ` Caja no respondió para ${data.servicios_fallidos} postulante(s).` : ''}`,
     })
   } catch (error) {
     notification.error({
