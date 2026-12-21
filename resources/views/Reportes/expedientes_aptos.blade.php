@@ -10,6 +10,7 @@
     .aptos-table {
         width: 100%;
         border-collapse: collapse;
+        table-layout: fixed;
         font-family: 'dejavusanscondensed', sans-serif;
     }
     .aptos-table th {
@@ -25,16 +26,27 @@
         border-bottom: 1px solid #cbd5e1;
         color: #1e293b;
         font-size: 8pt;
+        overflow-wrap: break-word;
     }
     .aptos-table tbody tr:nth-child(even) {
         background: #f8fafc;
     }
     .aptos-number {
-        width: 35px;
+        width: 7%;
         text-align: center !important;
     }
-    .aptos-code, .aptos-dni {
-        width: 90px;
+    .aptos-code {
+        width: 12%;
+        text-align: center;
+    }
+    .aptos-program {
+        width: 25%;
+    }
+    .aptos-surname {
+        width: 18%;
+    }
+    .aptos-dni {
+        width: 20%;
         text-align: center;
     }
     .aptos-empty {
@@ -56,9 +68,9 @@
         <tr>
             <th class="aptos-number">N°</th>
             <th class="aptos-code">Código</th>
-            <th>Programa</th>
-            <th>Primer apellido</th>
-            <th>Segundo apellido</th>
+            <th class="aptos-program">Programa</th>
+            <th class="aptos-surname">Primer apellido</th>
+            <th class="aptos-surname">Segundo apellido</th>
             <th class="aptos-dni">N° documento</th>
         </tr>
     </thead>

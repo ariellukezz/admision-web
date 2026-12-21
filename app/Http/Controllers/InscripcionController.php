@@ -1004,7 +1004,7 @@ class InscripcionController extends Controller
         $mpdf = new Mpdf([
             'mode' => 'utf-8',
             'format' => 'A4',
-            'orientation' => 'L',
+            'orientation' => 'P',
             'default_font' => 'dejavusanscondensed',
             'margin_left' => 10,
             'margin_right' => 10,
