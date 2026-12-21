@@ -25,7 +25,7 @@
             v-model:value="busqueda"
             class="max-w-lg"
             allow-clear
-            placeholder="Buscar por código, DNI, programa o apellidos"
+            placeholder="Buscar por código, DNI, programa, apellidos o nombres"
             @pressEnter="buscarRegistros"
           >
             <template #prefix><SearchOutlined /></template>
@@ -73,6 +73,7 @@ const columnas = [
   { title: 'Programa', dataIndex: 'programa', key: 'programa' },
   { title: 'Primer apellido', dataIndex: 'primer_apellido', key: 'primer_apellido' },
   { title: 'Segundo apellido', dataIndex: 'segundo_apellido', key: 'segundo_apellido' },
+  { title: 'Nombres', dataIndex: 'nombres', key: 'nombres' },
   { title: 'N° documento', dataIndex: 'nro_doc', key: 'nro_doc' },
   { title: 'Expediente', dataIndex: 'expediente', key: 'expediente' },
 ];

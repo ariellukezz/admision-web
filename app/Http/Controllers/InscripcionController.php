@@ -937,6 +937,7 @@ class InscripcionController extends Controller
                 'pro.nombre as programa',
                 'pos.primer_apellido',
                 'pos.segundo_apellido',
+                'pos.nombres',
                 'pos.nro_doc'
             )
             ->where('ins.id_proceso', auth()->user()->id_proceso)
@@ -950,6 +951,7 @@ class InscripcionController extends Controller
                     ->orWhere('pro.nombre', 'LIKE', "%{$search}%")
                     ->orWhere('pos.primer_apellido', 'LIKE', "%{$search}%")
                     ->orWhere('pos.segundo_apellido', 'LIKE', "%{$search}%")
+                    ->orWhere('pos.nombres', 'LIKE', "%{$search}%")
                     ->orWhere('pos.nro_doc', 'LIKE', "%{$search}%");
             });
         }
@@ -981,11 +983,12 @@ class InscripcionController extends Controller
             'programa' => $item->programa,
             'primer_apellido' => $item->primer_apellido,
             'segundo_apellido' => $item->segundo_apellido,
+            'nombres' => $item->nombres,
             'nro_doc' => $item->nro_doc,
         ]);
 
         return Excel::download(
-            new TablaGenericaExport($datos, ['Código', 'Programa', 'Primer apellido', 'Segundo apellido', 'N° documento']),
+            new TablaGenericaExport($datos, ['Código', 'Programa', 'Primer apellido', 'Segundo apellido', 'Nombres', 'N° documento']),
             'expedientes_aptos.xlsx'
         );
     }

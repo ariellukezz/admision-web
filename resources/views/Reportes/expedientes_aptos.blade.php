@@ -32,21 +32,24 @@
         background: #f8fafc;
     }
     .aptos-number {
-        width: 7%;
+        width: 6%;
         text-align: center !important;
     }
     .aptos-code {
-        width: 12%;
+        width: 10%;
         text-align: center;
     }
     .aptos-program {
-        width: 25%;
+        width: 22%;
     }
     .aptos-surname {
+        width: 15%;
+    }
+    .aptos-names {
         width: 18%;
     }
     .aptos-dni {
-        width: 20%;
+        width: 14%;
         text-align: center;
     }
     .aptos-empty {
@@ -71,6 +74,7 @@
             <th class="aptos-program">Programa</th>
             <th class="aptos-surname">Primer apellido</th>
             <th class="aptos-surname">Segundo apellido</th>
+            <th class="aptos-names">Nombres</th>
             <th class="aptos-dni">N° documento</th>
         </tr>
     </thead>
@@ -82,11 +86,12 @@
                 <td>{{ $dato->programa }}</td>
                 <td>{{ $dato->primer_apellido }}</td>
                 <td>{{ $dato->segundo_apellido }}</td>
+                <td>{{ $dato->nombres }}</td>
                 <td class="aptos-dni">{{ $dato->nro_doc }}</td>
             </tr>
         @empty
             <tr>
-                <td colspan="6" class="aptos-empty">No se encontraron postulantes.</td>
+                <td colspan="7" class="aptos-empty">No se encontraron postulantes.</td>
             </tr>
         @endforelse
     </tbody>
