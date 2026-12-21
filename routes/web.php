@@ -648,6 +648,10 @@ Route::prefix('admin')->middleware('auth','admin')->group(function () {
 
     // ── Gestión de Puntajes ───────────────────────────────
     Route::get('/puntajes', fn () => Inertia::render('Admin/Puntajes/Index'))->name('admin.puntajes');
+    Route::get('/resultados/expedientes-aptos', [InscripcionController::class, 'expedientesAptos'])->name('admin-resultados-expedientes');
+    Route::get('/resultados/expedientes-aptos/lista', [InscripcionController::class, 'listarExpedientesAptos']);
+    Route::get('/resultados/expedientes-aptos/exportar-excel', [InscripcionController::class, 'exportarExpedientesAptosExcel']);
+    Route::get('/resultados/expedientes-aptos/exportar-pdf', [InscripcionController::class, 'exportarExpedientesAptosPdf']);
     Route::get('/puntajes/lista', [PuntajeGestorController::class, 'index']);
     Route::get('/puntajes/selectores', [PuntajeGestorController::class, 'getSelectores']);
     Route::post('/puntajes/previsualizar', [PuntajeGestorController::class, 'previsualizar']);
@@ -1053,7 +1057,8 @@ Route::get('/phpinfo', function () { phpinfo();});
 
 Route::get('/notifiacion-correo', function () { return view('emails.notificaciones.notificacion_puerta'); });
 #Route::get('/email-comunicado', [EmailController::class, 'enviarComunicado']);
-Route::get('/prueba-correo/{a}', [EmailController::class, 'enviarCorreo']);
+Route::post('/prueba-correo/{a}', [EmailController::class, 'enviarCorreo'])
+    ->middleware(['auth', 'throttle:2,1']);
 
 Route::get('/actualizar-correos-ingresantes/{actualizar}', [IngresoController::class, 'actualizarCorreos']);
 

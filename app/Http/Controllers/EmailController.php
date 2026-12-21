@@ -5,7 +5,7 @@ use Illuminate\Support\Facades\Mail;
 use App\Mail\MensajeCorreo;
 use App\Mail\Reprogramacion;
 use App\Mail\Comunicado;
-use App\Jobs\EnviarCorreoJob;
+use App\Jobs\EnviarCorreoLoteJob;
 
 use Illuminate\Http\Request;
 use DB;
@@ -14,17 +14,67 @@ class EmailController extends Controller
 {
     public function enviarCorreo($area)
     {
-        $mailers = ['smtp9'];
+        $grupos = DB::table('enviar_correos')
+            ->select('programa', 'puerta')
+            ->where('enviado', 0)
+            ->where('area', $area)
+            ->whereNotNull('correo')
+            ->where('correo', '!=', '')
+            ->distinct()
+            ->get();
 
-        $destinatarios = DB::select("SELECT * FROM enviar_correos WHERE enviado = 0 AND area = ?", [$area]);
+        $lotesEncolados = 0;
+        $destinatariosEncolados = 0;
 
-        foreach ($destinatarios as $destinatario) {
-            EnviarCorreoJob::dispatch($destinatario, $mailers);
+        foreach ($grupos as $grupo) {
+            $consulta = DB::table('enviar_correos')
+                ->where('enviado', 0)
+                ->where('area', $area);
+
+            $grupo->programa === null
+                ? $consulta->whereNull('programa')
+                : $consulta->where('programa', $grupo->programa);
+            $grupo->puerta === null
+                ? $consulta->whereNull('puerta')
+                : $consulta->where('puerta', $grupo->puerta);
+
+            $consulta->whereNotNull('correo')->where('correo', '!=', '')
+                ->orderBy('id')
+                ->chunkById(50, function ($destinatarios) use ($grupo, &$lotesEncolados, &$destinatariosEncolados) {
+                    $destinatarios = $destinatarios->filter(fn ($destinatario) =>
+                        filter_var(trim((string) $destinatario->correo), FILTER_VALIDATE_EMAIL)
+                    )->values();
+                    $emails = $destinatarios->pluck('correo')->map(fn ($correo) => trim($correo))
+                        ->unique()->values()->all();
+                    if ($emails === []) return;
+
+                    $ids = $destinatarios->pluck('id')->all();
+                    $marcados = DB::table('enviar_correos')->whereIn('id', $ids)
+                        ->where('enviado', 0)->update(['enviado' => 2]);
+                    if ($marcados === 0) return;
+
+                    try {
+                        EnviarCorreoLoteJob::dispatch(
+                            $ids,
+                            $emails,
+                            (string) ($grupo->programa ?? ''),
+                            (string) ($grupo->puerta ?? '')
+                        );
+                        $lotesEncolados++;
+                        $destinatariosEncolados += $marcados;
+                    } catch (\Throwable $exception) {
+                        DB::table('enviar_correos')->whereIn('id', $ids)
+                            ->where('enviado', 2)->update(['enviado' => 0]);
+                        throw $exception;
+                    }
+                }, 'id');
         }
 
         return response()->json([
             'status' => 'success',
-            'mensaje' => 'Se encolaron ' . count($destinatarios) . ' correos para envío asíncrono.'
+            'mensaje' => "Se encolaron {$lotesEncolados} correos en lotes de hasta 50 destinatarios.",
+            'lotes' => $lotesEncolados,
+            'destinatarios' => $destinatariosEncolados,
         ]);
     }
 

@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Http;
 
 use Carbon\Carbon;
 use App\Exports\InscripcionExport;
+use App\Exports\TablaGenericaExport;
 use Maatwebsite\Excel\Facades\Excel;
 use GuzzleHttp\Client;
 
@@ -596,192 +597,6 @@ class InscripcionController extends Controller
 
 
 
-    public function pdfInscripcion($dni)
-    {
-        $proceso = Proceso::find(auth()->user()->id_proceso);
-        $dia1 = $this->formatDate($proceso->fec_1);
-        $dia2 = $this->formatDate($proceso->fec_2 ?? null);
-
-        $carreras_previas = DB::select("
-            SELECT codigo, cod_car, nombre, condicion
-            FROM carreras_previas
-            WHERE dni_postulante = ?
-        ", [$dni]);
-
-        // La etiqueta depende del total de postulaciones históricas reportadas por OTI.
-        $nroCarrerasPrevias = count($carreras_previas);
-        try {
-            $respuestaCarreras = Http::acceptJson()->timeout(8)->post(
-                'https://service2.unap.edu.pe/TieneCarrerasPrevias/',
-                [
-                    'doc_' => $dni,
-                    'nom_' => 'DIRECCIÓN',
-                    'app_' => 'ADMISIÓN',
-                    'apm_' => 'UNAP',
-                ]
-            );
-
-            $carrerasServicio = $respuestaCarreras->successful() ? $respuestaCarreras->json() : null;
-            if (is_array($carrerasServicio)) {
-                $nroCarrerasPrevias = count($carrerasServicio);
-            }
-        } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::warning('No se pudo consultar el servicio OTI para contar carreras previas en la constancia.', [
-                'dni' => $dni,
-                'error' => $e->getMessage(),
-            ]);
-        }
-
-        $datos = DB::select("
-            SELECT
-                postulante.nro_doc AS dni,
-                inscripciones.codigo as codigo,
-                postulante.nombres AS nombre,
-                postulante.primer_apellido AS paterno,
-                postulante.segundo_apellido AS materno,
-                programa.nombre AS programa,
-                inscripciones.id_programa as id_programa,
-                modalidad.nombre AS modalidad,
-                procesos.nombre AS proceso,
-                LPAD(codigo_sunedu,3,'0') AS cod_sunedu,
-                inscripciones.created_at as fecha,
-                users.name,
-                users.paterno as upaterno,
-                users.dni as user_dni
-            FROM inscripciones
-            JOIN postulante ON inscripciones.id_postulante = postulante.id
-            JOIN programa ON inscripciones.id_programa = programa.id
-            JOIN modalidad ON inscripciones.id_modalidad = modalidad.id
-            JOIN procesos ON inscripciones.id_proceso = procesos.id
-            JOIN users ON inscripciones.id_usuario = users.id
-            WHERE postulante.nro_doc = ?
-            AND inscripciones.estado = 0
-            AND inscripciones.id_proceso = ?
-        ", [$dni, auth()->user()->id_proceso]);
-
-        if (empty($datos)) {
-            abort(404, "No se encontraron datos para el DNI {$dni}");
-        }
-
-        $fotoResultado = $this->obtenerFotoBase64Inscripcion($dni, (int) auth()->user()->id_proceso);
-        $fotoBase64 = ($fotoResultado['ok'] ?? false) ? $fotoResultado['base64'] : null;
-        $fotoContentType = ($fotoResultado['ok'] ?? false) ? $fotoResultado['content_type'] : 'image/jpeg';
-        $foto = public_path('/documentos/' . auth()->user()->id_proceso . '/inscripciones/fotos/' . $dni . '.jpg');
-
-        $fotoTemporal = null;
-        if ($fotoBase64) {
-            $directorioTemporal = public_path('temp_fotos');
-            if (!File::exists($directorioTemporal)) {
-                File::makeDirectory($directorioTemporal, 0755, true, true);
-            }
-            $fotoTemporal = $directorioTemporal.'/'.$dni.'.jpg';
-            file_put_contents($fotoTemporal, base64_decode($fotoBase64, true));
-            if (File::exists($fotoTemporal)) {
-                $foto = $fotoTemporal;
-            }
-        }
-
-        $idProceso = (int) auth()->user()->id_proceso;
-        $this->sincronizarHuellasInscripcion($dni, $idProceso);
-
-        $huellaIzquierdaPath = public_path("documentos/{$idProceso}/inscripciones/huellas/{$dni}.jpg");
-        $huellaDerechaPath = public_path("documentos/{$idProceso}/inscripciones/huellas/{$dni}x.jpg");
-        $huellaIzquierda = File::exists($huellaIzquierdaPath) ? $huellaIzquierdaPath : null;
-        $huellaDerecha = File::exists($huellaDerechaPath) ? $huellaDerechaPath : null;
-
-        $data = $datos[0];
-
-        $pdf = Pdf::loadView(
-            'inscripcion.inscripcion',
-            compact( 'data', 'carreras_previas', 'nroCarrerasPrevias', 'foto', 'fotoBase64', 'fotoContentType', 'huellaIzquierda', 'huellaDerecha', 'dia1', 'dia2')
-        )->setPaper('A4', 'portrait');
-
-        $output = $pdf->output();
-
-        if ($fotoTemporal && File::exists($fotoTemporal)) {
-            File::delete($fotoTemporal);
-        }
-
-        $rutaTemp = tempnam(storage_path('app'), 'inscripcion_');
-        if ($rutaTemp === false) {
-            abort(500, 'No se pudo crear el PDF temporal para la firma.');
-        }
-
-        $documento = null;
-        try {
-            if (file_put_contents($rutaTemp, $output) === false || filesize($rutaTemp) === 0) {
-                abort(500, 'El PDF temporal no se generó correctamente.');
-            }
-
-            $idUsuarioFirmante = 973;
-            $usuarioFirmante = User::find($idUsuarioFirmante);
-            if (!$usuarioFirmante) {
-                abort(400, 'No existe la cuenta del usuario firmante 973.');
-            }
-
-            $firmanteDni = $usuarioFirmante->dni;
-            if (!$firmanteDni) {
-                abort(400, 'El usuario firmante no tiene DNI configurado.');
-            }
-
-            $passwordFirma = (string) config('app.pass_firma');
-            if ($passwordFirma === '') {
-                abort(500, 'No está configurada la clave del certificado de firma.');
-            }
-
-            $documento = fopen($rutaTemp, 'r');
-            if ($documento === false) {
-                abort(500, 'No se pudo abrir el PDF temporal para la firma.');
-            }
-
-            $client = new Client(['timeout' => 60]);
-            $response = $client->post('https://test-admision.unap.edu.pe/service_firma/firmar-dni/', [
-                'multipart' => [
-                    ['name' => 'dni', 'contents' => $firmanteDni],
-                    ['name' => 'password_p12', 'contents' => $passwordFirma],
-                    ['name' => 'documento', 'contents' => $documento, 'filename' => $dni.'.pdf'],
-                    ['name' => 'url', 'contents' => ''],
-                    ['name' => 'x', 'contents' => '20'],
-                    ['name' => 'y', 'contents' => '195'],
-                    ['name' => 'width', 'contents' => '300'],
-                    ['name' => 'height', 'contents' => '70'],
-                    ['name' => 'firmante', 'contents' => 'Dr. BLadimiro Centeno Herrera'],
-                    ['name' => 'cargo', 'contents' => 'DIRECTOR DE ADMISION'],
-                ],
-            ]);
-
-            $pdfFirmado = $response->getBody()->getContents();
-            if (!str_starts_with($pdfFirmado, '%PDF-')) {
-                abort(502, 'El servicio de firma no devolvió un PDF firmado válido.');
-            }
-
-            $rutaCarpeta = public_path('/documentos/' . auth()->user()->id_proceso . '/inscripciones/constancias/');
-            if (!File::exists($rutaCarpeta)) {
-                File::makeDirectory($rutaCarpeta, 0755, true);
-            }
-
-            $rutaFinal = $rutaCarpeta . $dni . '.pdf';
-            if (file_put_contents($rutaFinal, $pdfFirmado) === false || filesize($rutaFinal) === 0) {
-                abort(500, 'No se pudo guardar la constancia firmada.');
-            }
-        } finally {
-            if (is_resource($documento)) {
-                fclose($documento);
-            }
-            if (File::exists($rutaTemp)) {
-                File::delete($rutaTemp);
-            }
-        }
-
-        return response()->file($rutaFinal, [
-            'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
-            'Pragma' => 'no-cache',
-            'Expires' => '0',
-        ]);
-
-    }
-
-    ## GENERACIÓN DE PDF SIN FIRMA
     // public function pdfInscripcion($dni)
     // {
     //     $proceso = Proceso::find(auth()->user()->id_proceso);
@@ -793,6 +608,30 @@ class InscripcionController extends Controller
     //         FROM carreras_previas
     //         WHERE dni_postulante = ?
     //     ", [$dni]);
+
+    //     // La etiqueta depende del total de postulaciones históricas reportadas por OTI.
+    //     $nroCarrerasPrevias = count($carreras_previas);
+    //     try {
+    //         $respuestaCarreras = Http::acceptJson()->timeout(8)->post(
+    //             'https://service2.unap.edu.pe/TieneCarrerasPrevias/',
+    //             [
+    //                 'doc_' => $dni,
+    //                 'nom_' => 'DIRECCIÓN',
+    //                 'app_' => 'ADMISIÓN',
+    //                 'apm_' => 'UNAP',
+    //             ]
+    //         );
+
+    //         $carrerasServicio = $respuestaCarreras->successful() ? $respuestaCarreras->json() : null;
+    //         if (is_array($carrerasServicio)) {
+    //             $nroCarrerasPrevias = count($carrerasServicio);
+    //         }
+    //     } catch (\Throwable $e) {
+    //         \Illuminate\Support\Facades\Log::warning('No se pudo consultar el servicio OTI para contar carreras previas en la constancia.', [
+    //             'dni' => $dni,
+    //             'error' => $e->getMessage(),
+    //         ]);
+    //     }
 
     //     $datos = DB::select("
     //         SELECT
@@ -825,37 +664,199 @@ class InscripcionController extends Controller
     //         abort(404, "No se encontraron datos para el DNI {$dni}");
     //     }
 
+    //     $fotoResultado = $this->obtenerFotoBase64Inscripcion($dni, (int) auth()->user()->id_proceso);
+    //     $fotoBase64 = ($fotoResultado['ok'] ?? false) ? $fotoResultado['base64'] : null;
+    //     $fotoContentType = ($fotoResultado['ok'] ?? false) ? $fotoResultado['content_type'] : 'image/jpeg';
     //     $foto = public_path('/documentos/' . auth()->user()->id_proceso . '/inscripciones/fotos/' . $dni . '.jpg');
-    //     $huellaIzquierda = public_path('/documentos/' . auth()->user()->id_proceso . '/inscripciones/huellas/' . $dni . '.jpg');
-    //     $huellaDerecha = public_path('/documentos/' . auth()->user()->id_proceso . '/inscripciones/huellas/' . $dni . 'x.jpg');
+
+    //     $fotoTemporal = null;
+    //     if ($fotoBase64) {
+    //         $directorioTemporal = public_path('temp_fotos');
+    //         if (!File::exists($directorioTemporal)) {
+    //             File::makeDirectory($directorioTemporal, 0755, true, true);
+    //         }
+    //         $fotoTemporal = $directorioTemporal.'/'.$dni.'.jpg';
+    //         file_put_contents($fotoTemporal, base64_decode($fotoBase64, true));
+    //         if (File::exists($fotoTemporal)) {
+    //             $foto = $fotoTemporal;
+    //         }
+    //     }
+
+    //     $idProceso = (int) auth()->user()->id_proceso;
+    //     $this->sincronizarHuellasInscripcion($dni, $idProceso);
+
+    //     $huellaIzquierdaPath = public_path("documentos/{$idProceso}/inscripciones/huellas/{$dni}.jpg");
+    //     $huellaDerechaPath = public_path("documentos/{$idProceso}/inscripciones/huellas/{$dni}x.jpg");
+    //     $huellaIzquierda = File::exists($huellaIzquierdaPath) ? $huellaIzquierdaPath : null;
+    //     $huellaDerecha = File::exists($huellaDerechaPath) ? $huellaDerechaPath : null;
 
     //     $data = $datos[0];
 
     //     $pdf = Pdf::loadView(
     //         'inscripcion.inscripcion',
-    //         compact(
-    //             'data',
-    //             'carreras_previas',
-    //             'foto',
-    //             'huellaIzquierda',
-    //             'huellaDerecha',
-    //             'dia1',
-    //             'dia2'
-    //         )
+    //         compact( 'data', 'carreras_previas', 'nroCarrerasPrevias', 'foto', 'fotoBase64', 'fotoContentType', 'huellaIzquierda', 'huellaDerecha', 'dia1', 'dia2')
     //     )->setPaper('A4', 'portrait');
 
-    //     $rutaCarpeta = public_path('/documentos/' . auth()->user()->id_proceso . '/inscripciones/constancias/');
+    //     $output = $pdf->output();
 
-    //     if (!File::exists($rutaCarpeta)) {
-    //         File::makeDirectory($rutaCarpeta, 0755, true);
+    //     if ($fotoTemporal && File::exists($fotoTemporal)) {
+    //         File::delete($fotoTemporal);
     //     }
 
-    //     $rutaFinal = $rutaCarpeta . $dni . '.pdf';
+    //     $rutaTemp = tempnam(storage_path('app'), 'inscripcion_');
+    //     if ($rutaTemp === false) {
+    //         abort(500, 'No se pudo crear el PDF temporal para la firma.');
+    //     }
 
-    //     $pdf->save($rutaFinal);
+    //     $documento = null;
+    //     try {
+    //         if (file_put_contents($rutaTemp, $output) === false || filesize($rutaTemp) === 0) {
+    //             abort(500, 'El PDF temporal no se generó correctamente.');
+    //         }
 
-    //     return response()->file($rutaFinal);
+    //         $idUsuarioFirmante = 973;
+    //         $usuarioFirmante = User::find($idUsuarioFirmante);
+    //         if (!$usuarioFirmante) {
+    //             abort(400, 'No existe la cuenta del usuario firmante 973.');
+    //         }
+
+    //         $firmanteDni = $usuarioFirmante->dni;
+    //         if (!$firmanteDni) {
+    //             abort(400, 'El usuario firmante no tiene DNI configurado.');
+    //         }
+
+    //         $passwordFirma = (string) config('app.pass_firma');
+    //         if ($passwordFirma === '') {
+    //             abort(500, 'No está configurada la clave del certificado de firma.');
+    //         }
+
+    //         $documento = fopen($rutaTemp, 'r');
+    //         if ($documento === false) {
+    //             abort(500, 'No se pudo abrir el PDF temporal para la firma.');
+    //         }
+
+    //         $client = new Client(['timeout' => 60]);
+    //         $response = $client->post('https://test-admision.unap.edu.pe/service_firma/firmar-dni/', [
+    //             'multipart' => [
+    //                 ['name' => 'dni', 'contents' => $firmanteDni],
+    //                 ['name' => 'password_p12', 'contents' => $passwordFirma],
+    //                 ['name' => 'documento', 'contents' => $documento, 'filename' => $dni.'.pdf'],
+    //                 ['name' => 'url', 'contents' => ''],
+    //                 ['name' => 'x', 'contents' => '20'],
+    //                 ['name' => 'y', 'contents' => '195'],
+    //                 ['name' => 'width', 'contents' => '300'],
+    //                 ['name' => 'height', 'contents' => '70'],
+    //                 ['name' => 'firmante', 'contents' => 'Dr. BLadimiro Centeno Herrera'],
+    //                 ['name' => 'cargo', 'contents' => 'DIRECTOR DE ADMISION'],
+    //             ],
+    //         ]);
+
+    //         $pdfFirmado = $response->getBody()->getContents();
+    //         if (!str_starts_with($pdfFirmado, '%PDF-')) {
+    //             abort(502, 'El servicio de firma no devolvió un PDF firmado válido.');
+    //         }
+
+    //         $rutaCarpeta = public_path('/documentos/' . auth()->user()->id_proceso . '/inscripciones/constancias/');
+    //         if (!File::exists($rutaCarpeta)) {
+    //             File::makeDirectory($rutaCarpeta, 0755, true);
+    //         }
+
+    //         $rutaFinal = $rutaCarpeta . $dni . '.pdf';
+    //         if (file_put_contents($rutaFinal, $pdfFirmado) === false || filesize($rutaFinal) === 0) {
+    //             abort(500, 'No se pudo guardar la constancia firmada.');
+    //         }
+    //     } finally {
+    //         if (is_resource($documento)) {
+    //             fclose($documento);
+    //         }
+    //         if (File::exists($rutaTemp)) {
+    //             File::delete($rutaTemp);
+    //         }
+    //     }
+
+    //     return response()->file($rutaFinal, [
+    //         'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
+    //         'Pragma' => 'no-cache',
+    //         'Expires' => '0',
+    //     ]);
+
     // }
+
+    ## GENERACIÓN DE PDF SIN FIRMA
+    public function pdfInscripcion($dni)
+    {
+        $proceso = Proceso::find(auth()->user()->id_proceso);
+        $dia1 = $this->formatDate($proceso->fec_1);
+        $dia2 = $this->formatDate($proceso->fec_2 ?? null);
+
+        $carreras_previas = DB::select("
+            SELECT codigo, cod_car, nombre, condicion
+            FROM carreras_previas
+            WHERE dni_postulante = ?
+        ", [$dni]);
+
+        $datos = DB::select("
+            SELECT
+                postulante.nro_doc AS dni,
+                inscripciones.codigo as codigo,
+                postulante.nombres AS nombre,
+                postulante.primer_apellido AS paterno,
+                postulante.segundo_apellido AS materno,
+                programa.nombre AS programa,
+                inscripciones.id_programa as id_programa,
+                modalidad.nombre AS modalidad,
+                procesos.nombre AS proceso,
+                LPAD(codigo_sunedu,3,'0') AS cod_sunedu,
+                inscripciones.created_at as fecha,
+                users.name,
+                users.paterno as upaterno,
+                users.dni as user_dni
+            FROM inscripciones
+            JOIN postulante ON inscripciones.id_postulante = postulante.id
+            JOIN programa ON inscripciones.id_programa = programa.id
+            JOIN modalidad ON inscripciones.id_modalidad = modalidad.id
+            JOIN procesos ON inscripciones.id_proceso = procesos.id
+            JOIN users ON inscripciones.id_usuario = users.id
+            WHERE postulante.nro_doc = ?
+            AND inscripciones.estado = 0
+            AND inscripciones.id_proceso = ?
+        ", [$dni, auth()->user()->id_proceso]);
+
+        if (empty($datos)) {
+            abort(404, "No se encontraron datos para el DNI {$dni}");
+        }
+
+        $foto = public_path('/documentos/' . auth()->user()->id_proceso . '/inscripciones/fotos/' . $dni . '.jpg');
+        $huellaIzquierda = public_path('/documentos/' . auth()->user()->id_proceso . '/inscripciones/huellas/' . $dni . '.jpg');
+        $huellaDerecha = public_path('/documentos/' . auth()->user()->id_proceso . '/inscripciones/huellas/' . $dni . 'x.jpg');
+
+        $data = $datos[0];
+
+        $pdf = Pdf::loadView(
+            'inscripcion.inscripcion',
+            compact(
+                'data',
+                'carreras_previas',
+                'foto',
+                'huellaIzquierda',
+                'huellaDerecha',
+                'dia1',
+                'dia2'
+            )
+        )->setPaper('A4', 'portrait');
+
+        $rutaCarpeta = public_path('/documentos/' . auth()->user()->id_proceso . '/inscripciones/constancias/');
+
+        if (!File::exists($rutaCarpeta)) {
+            File::makeDirectory($rutaCarpeta, 0755, true);
+        }
+
+        $rutaFinal = $rutaCarpeta . $dni . '.pdf';
+
+        $pdf->save($rutaFinal);
+
+        return response()->file($rutaFinal);
+    }
 
 
     // public function pdfInscripcion($dni) {
@@ -914,6 +915,92 @@ class InscripcionController extends Controller
     //     return $path;
     // }
 
+
+    public function expedientesAptos()
+    {
+        return Inertia::render('Admin/Resultados/ExpedientesAptos');
+    }
+
+    private function consultaExpedientesAptos(Request $request)
+    {
+        $query = DB::table('inscripciones as ins')
+            ->join('programa as pro', 'ins.id_programa', '=', 'pro.id')
+            ->join('postulante as pos', 'ins.id_postulante', '=', 'pos.id')
+            ->join('puntajes as pun', function ($join) {
+                $join->on('pun.dni', '=', 'pos.nro_doc')
+                    ->on('pun.id_proceso', '=', 'ins.id_proceso');
+            })
+            ->select(
+                'ins.codigo',
+                'pro.nombre as programa',
+                'pos.primer_apellido',
+                'pos.segundo_apellido',
+                'pos.nro_doc'
+            )
+            ->where('ins.id_proceso', auth()->user()->id_proceso)
+            ->where('ins.estado', 0)
+            ->where('pun.apto', 'SI');
+
+        if ($request->filled('search')) {
+            $search = trim($request->input('search'));
+            $query->where(function ($subquery) use ($search) {
+                $subquery->where('ins.codigo', 'LIKE', "%{$search}%")
+                    ->orWhere('pro.nombre', 'LIKE', "%{$search}%")
+                    ->orWhere('pos.primer_apellido', 'LIKE', "%{$search}%")
+                    ->orWhere('pos.segundo_apellido', 'LIKE', "%{$search}%")
+                    ->orWhere('pos.nro_doc', 'LIKE', "%{$search}%");
+            });
+        }
+
+        return $query->orderBy('pro.nombre')->orderBy('ins.codigo');
+    }
+
+    public function listarExpedientesAptos(Request $request)
+    {
+        $validated = $request->validate([
+            'search' => ['nullable', 'string', 'max:100'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
+        ]);
+
+        $datos = $this->consultaExpedientesAptos($request)
+            ->paginate($validated['per_page'] ?? 20);
+
+        return response()->json(['estado' => true, 'datos' => $datos]);
+    }
+
+    public function exportarExpedientesAptosExcel(Request $request)
+    {
+        $request->validate([
+            'search' => ['nullable', 'string', 'max:100'],
+        ]);
+        $datos = $this->consultaExpedientesAptos($request)->get();
+        $datos = $datos->map(fn ($item) => [
+            'codigo' => $item->codigo,
+            'programa' => $item->programa,
+            'primer_apellido' => $item->primer_apellido,
+            'segundo_apellido' => $item->segundo_apellido,
+            'nro_doc' => $item->nro_doc,
+        ]);
+
+        return Excel::download(
+            new TablaGenericaExport($datos, ['Código', 'Programa', 'Primer apellido', 'Segundo apellido', 'N° documento']),
+            'expedientes_aptos.xlsx'
+        );
+    }
+
+    public function exportarExpedientesAptosPdf(Request $request)
+    {
+        $request->validate([
+            'search' => ['nullable', 'string', 'max:100'],
+        ]);
+        $datos = $this->consultaExpedientesAptos($request)->get();
+        $proceso = Proceso::find(auth()->user()->id_proceso)?->nombre ?? '—';
+
+        $pdf = Pdf::loadView('Reportes.expedientes_aptos', compact('datos', 'proceso'))
+            ->setPaper('A4', 'landscape');
+
+        return $pdf->download('expedientes_aptos.pdf');
+    }
 
     public function getInscripcionesAdmin(Request $request) {
 

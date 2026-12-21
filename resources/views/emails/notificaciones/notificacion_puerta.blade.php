@@ -45,7 +45,9 @@
 
       <!-- Datos del postulante -->
       <div style="background: #f8fafc; border-left: 4px solid #2b6cb0; padding: 15px; margin-bottom: 25px; border-radius: 0 4px 4px 0;">
-        <p style="font-size: 16px; font-weight: 600; color: #1a365d; margin: 0 0 10px;">{{ $nombre }} </p>
+        @if(!empty($nombre))
+          <p style="font-size: 16px; font-weight: 600; color: #1a365d; margin: 0 0 10px;">{{ $nombre }} </p>
+        @endif
         {{-- <p style="font-size: 16px; font-weight: 600; color: #1a365d; margin: 0 0 10px;"> Jhon Ariel Luque Cusacani </p> --}}
         {{-- <p style="margin: 5px 0;"><strong style="color: #4a5568;">Programa:</strong> Ingeniería de sistemas</p> --}}
         <p style="margin: 5px 0;"><strong style="color: #4a5568;">Programa:</strong> {{ $programa }}</p>
