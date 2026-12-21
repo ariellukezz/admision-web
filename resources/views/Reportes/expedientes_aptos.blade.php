@@ -1,44 +1,81 @@
-<!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="utf-8">
-    <style>
-        body { font-family: DejaVu Sans, sans-serif; font-size: 10px; }
-        h1 { font-size: 16px; margin-bottom: 4px; }
-        p { margin-top: 0; color: #555; }
-        table { border-collapse: collapse; width: 100%; }
-        th, td { border: 1px solid #999; padding: 5px; text-align: left; }
-        th { background: #e8eef5; }
-    </style>
-</head>
-<body>
-    <h1>Postulantes aptos con inscripción activa</h1>
-    <p>Proceso: {{ $proceso }} | Total: {{ $datos->count() }}</p>
-    <table>
-        <thead>
+<style>
+    .aptos-title {
+        margin: 0 0 8px;
+        color: #0f172a;
+        font-family: 'dejavusanscondensed', sans-serif;
+        font-size: 12pt;
+        text-align: center;
+        text-transform: uppercase;
+    }
+    .aptos-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-family: 'dejavusanscondensed', sans-serif;
+    }
+    .aptos-table th {
+        padding: 7px 5px;
+        border-bottom: 1px solid #64748b;
+        background: #e8eef5;
+        color: #0f172a;
+        font-size: 8pt;
+        text-align: left;
+    }
+    .aptos-table td {
+        padding: 6px 5px;
+        border-bottom: 1px solid #cbd5e1;
+        color: #1e293b;
+        font-size: 8pt;
+    }
+    .aptos-table tbody tr:nth-child(even) {
+        background: #f8fafc;
+    }
+    .aptos-number {
+        width: 35px;
+        text-align: center !important;
+    }
+    .aptos-code, .aptos-dni {
+        width: 90px;
+        text-align: center;
+    }
+    .aptos-empty {
+        padding: 24px;
+        color: #64748b;
+        text-align: center;
+    }
+</style>
+
+<h2 class="aptos-title">
+    Programa de estudios: {{ $programa }}
+    @if ($postulantes->isNotEmpty())
+        <br><small>{{ $postulantes->count() }} postulantes aptos</small>
+    @endif
+</h2>
+
+<table class="aptos-table">
+    <thead>
+        <tr>
+            <th class="aptos-number">N°</th>
+            <th class="aptos-code">Código</th>
+            <th>Programa</th>
+            <th>Primer apellido</th>
+            <th>Segundo apellido</th>
+            <th class="aptos-dni">N° documento</th>
+        </tr>
+    </thead>
+    <tbody>
+        @forelse ($postulantes->values() as $dato)
             <tr>
-                <th>Código</th>
-                <th>Programa</th>
-                <th>Primer apellido</th>
-                <th>Segundo apellido</th>
-                <th>N° documento</th>
+                <td class="aptos-number">{{ $loop->iteration }}</td>
+                <td class="aptos-code">{{ $dato->codigo }}</td>
+                <td>{{ $dato->programa }}</td>
+                <td>{{ $dato->primer_apellido }}</td>
+                <td>{{ $dato->segundo_apellido }}</td>
+                <td class="aptos-dni">{{ $dato->nro_doc }}</td>
             </tr>
-        </thead>
-        <tbody>
-            @forelse ($datos as $dato)
-                <tr>
-                    <td>{{ $dato->codigo }}</td>
-                    <td>{{ $dato->programa }}</td>
-                    <td>{{ $dato->primer_apellido }}</td>
-                    <td>{{ $dato->segundo_apellido }}</td>
-                    <td>{{ $dato->nro_doc }}</td>
-                </tr>
-            @empty
-                <tr>
-                    <td colspan="5">No se encontraron postulantes.</td>
-                </tr>
-            @endforelse
-        </tbody>
-    </table>
-</body>
-</html>
+        @empty
+            <tr>
+                <td colspan="6" class="aptos-empty">No se encontraron postulantes.</td>
+            </tr>
+        @endforelse
+    </tbody>
+</table>

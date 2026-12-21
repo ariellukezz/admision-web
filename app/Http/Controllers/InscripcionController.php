@@ -13,11 +13,13 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\View;
 
 use Carbon\Carbon;
 use App\Exports\InscripcionExport;
 use App\Exports\TablaGenericaExport;
 use Maatwebsite\Excel\Facades\Excel;
+use Mpdf\Mpdf;
 use GuzzleHttp\Client;
 
 class InscripcionController extends Controller
@@ -994,12 +996,59 @@ class InscripcionController extends Controller
             'search' => ['nullable', 'string', 'max:100'],
         ]);
         $datos = $this->consultaExpedientesAptos($request)->get();
-        $proceso = Proceso::find(auth()->user()->id_proceso)?->nombre ?? '—';
+        $proceso = Proceso::find(auth()->user()->id_proceso);
+        $usuario = auth()->user()->name;
+        $fechaImpresion = now()->format('d/m/Y H:i:s');
+        $agrupado = $datos->groupBy('programa');
 
-        $pdf = Pdf::loadView('Reportes.expedientes_aptos', compact('datos', 'proceso'))
-            ->setPaper('A4', 'landscape');
+        $mpdf = new Mpdf([
+            'mode' => 'utf-8',
+            'format' => 'A4',
+            'orientation' => 'L',
+            'default_font' => 'dejavusanscondensed',
+            'margin_left' => 10,
+            'margin_right' => 10,
+            'margin_top' => 36,
+            'margin_bottom' => 20,
+            'margin_header' => 6,
+            'margin_footer' => 6,
+        ]);
 
-        return $pdf->download('expedientes_aptos.pdf');
+        $mpdf->SetTitle('Expedientes aptos - ' . ($proceso->nombre ?? ''));
+        $mpdf->SetAuthor($usuario);
+        $mpdf->SetDisplayMode('fullpage');
+        $mpdf->SetHTMLHeader(View::make('Reportes.expedientes_aptos_header', compact('proceso'))->render());
+        $mpdf->SetHTMLFooter(View::make('Reportes.expedientes_aptos_footer', compact('usuario', 'fechaImpresion'))->render());
+
+        if ($agrupado->isEmpty()) {
+            $chunk = View::make('Reportes.expedientes_aptos', [
+                'programa' => 'Sin registros',
+                'postulantes' => collect(),
+            ])->render();
+            $mpdf->WriteHTML($chunk);
+        } else {
+            $esPrimero = true;
+            foreach ($agrupado as $programa => $postulantes) {
+                if (!$esPrimero) {
+                    $mpdf->AddPage();
+                }
+                $esPrimero = false;
+
+                $chunk = View::make('Reportes.expedientes_aptos', compact('programa', 'postulantes'))->render();
+                $mpdf->WriteHTML($chunk);
+            }
+        }
+
+        $filename = 'expedientes_aptos_' . now()->format('YmdHis') . '.pdf';
+
+        return response(
+            $mpdf->Output($filename, \Mpdf\Output\Destination::STRING_RETURN),
+            200,
+            [
+                'Content-Type' => 'application/pdf',
+                'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+            ]
+        );
     }
 
     public function getInscripcionesAdmin(Request $request) {
