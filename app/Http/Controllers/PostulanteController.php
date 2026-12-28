@@ -35,6 +35,24 @@ class PostulanteController extends Controller
       return mb_strtoupper($value, $encoding);
   }
 
+  private function coincideIdentidadPreexistente(Postulante $postulante, Request $request): bool
+  {
+      $normalizarTexto = static function ($value): string {
+          $value = preg_replace('/\s+/u', ' ', trim((string) $value));
+          return mb_strtoupper($value, 'UTF-8');
+      };
+      $normalizarCelular = static function ($value): string {
+          return preg_replace('/\D+/', '', (string) $value);
+      };
+
+      return $normalizarTexto($postulante->primer_apellido) === $normalizarTexto($request->primer_apellido)
+          && $normalizarTexto($postulante->segundo_apellido) === $normalizarTexto($request->segundo_apellido)
+          && $normalizarTexto($postulante->nombres) === $normalizarTexto($request->nombres)
+          && mb_strtolower(trim((string) $postulante->email), 'UTF-8') === mb_strtolower(trim((string) $request->correo), 'UTF-8')
+          && $normalizarCelular($postulante->celular) === $normalizarCelular($request->celular)
+          && substr((string) $postulante->fec_nacimiento, 0, 10) === substr((string) $request->fec_nacimiento, 0, 10);
+  }
+
   public function getPostulanteXDni(Request $request)
   {
     $res = DB::table('postulante as p')
@@ -262,9 +280,20 @@ class PostulanteController extends Controller
       $solo_unapellido = 0;
     }
 
-    $postulante = $request->id
-        ? Postulante::find($request->id)
-        : Postulante::where('nro_doc', $request->nro_doc)->first();
+    $validarDatosExistentes = $request->boolean('validar_datos_existentes');
+    $postulante = $validarDatosExistentes
+        ? Postulante::where('nro_doc', $request->nro_doc)->lockForUpdate()->first()
+        : ($request->id
+            ? Postulante::find($request->id)
+            : Postulante::where('nro_doc', $request->nro_doc)->first());
+
+    if ($validarDatosExistentes && (!$postulante || !$this->coincideIdentidadPreexistente($postulante, $request))) {
+        DB::rollBack();
+        return response()->json([
+            'estado' => false,
+            'mensaje' => 'Los nombres, fecha de nacimiento, celular o correo no coinciden con los datos registrados para este documento.',
+        ], 422);
+    }
 
     if (!$postulante) {
         $postulante = Postulante::create([

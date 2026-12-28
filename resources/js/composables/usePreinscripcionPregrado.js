@@ -112,6 +112,7 @@ export const usePreinscripcionPregrado = (props) => {
   const postulante_inscrito = ref(0)
   const modalCargarDatos = ref(false)
   const datosPrevios = ref(null)
+  const ingresoManual = ref(false)
   const enviandoCodigo = ref(false)
   const verificandoCodigo = ref(false)
   const requiereCodigoVerificacion = ref(true)
@@ -503,13 +504,78 @@ export const usePreinscripcionPregrado = (props) => {
   const rechazarCargarDatos = async () => {
     resetCodigoVerificacion()
     modalCargarDatos.value = false
+    ingresoManual.value = true
+    datosPrevios.value = null
+    datospersonales.id = null
+    datospersonales.primerapellido = ''
+    datospersonales.segundo_apellido = ''
+    datospersonales.nombres = ''
+    datospersonales.estado_civil = null
+    datospersonales.sexo = null
+    datospersonales.correo = ''
+    datospersonales.celular = ''
+    datospersonales.fec_nacimiento = ''
+    datospersonales.ubigeo = ''
+    datospersonales.ubigeo_residencia = ''
+    formState.ubigeo = ''
+    Object.assign(datosresidencia, {
+      pais: 125,
+      ubigeo_res: null,
+      dep: null,
+      prov: null,
+      dist: null,
+      direccion: '',
+    })
+    Object.assign(datoscolegio, {
+      id_colegio: null,
+      egreso: null,
+      pais: 125,
+      ubigeo_cole: null,
+      direccion: '',
+      dep: null,
+      prov: null,
+      dist: null,
+      colegio: '',
+    })
+    Object.assign(datospadre, {
+      id: null,
+      tipo_apoderado: 1,
+      dni: null,
+      nombres: null,
+      paterno: null,
+      materno: null,
+    })
+    Object.assign(datosmadre, {
+      id: null,
+      tipo_apoderado: 2,
+      dni: null,
+      nombres: null,
+      paterno: null,
+      materno: null,
+    })
+    Object.assign(datos_transversales, {
+      discapacidad: null,
+      tipo_discapacidad: '',
+      tipo_discapacidad_otro: '',
+      id_condicion_lengua: null,
+      id_lengua_indigena: null,
+      id_pertenencia_cultural: null,
+      id_pueblo_indigena: null,
+    })
+    ubigeoNacSeleccionado.value = null
+    ubigeoNacOptions.value = []
+    ubigeoResSeleccionado.value = null
+    ubigeoResOptions.value = []
+    ubigeoColeSeleccionado.value = null
+    ubigeoColeOptions.value = []
+
     if (props.procceso_seleccionado.id_modalidad_proceso == 2 && datacepre.value) {
-      // CEPREUNA — eligibility already verified, load CEPREUNA data and show carreras previas
-      cargarDatosCepre()
+      // Keep CEPREUNA eligibility checks, but do not preload applicant data.
+      participa.value = 1
+      getDataPrisma()
       modalcarrerasprevias.value = true
     } else {
-      // Non-CEPREUNA: postulante must use their existing data — cannot fill manually
-      await cargarDatosYNavegar(false)
+      pagina_pre.value = 1
     }
   }
 
@@ -637,6 +703,7 @@ export const usePreinscripcionPregrado = (props) => {
   }
 
   const getDatosPersonales2 = async () => {
+    if (ingresoManual.value) return
     let res = await axios.post('/get-postulante-datos-personales2', { nro_doc: formState.dni })
     if (res.data.datos.length > 0) {
       const d = res.data.datos[0]
@@ -747,6 +814,7 @@ export const usePreinscripcionPregrado = (props) => {
       let res = await axios.post('/save-postulante', {
         tipo_doc: datospersonales.tipo_doc,
         nro_doc: formState.dni,
+        validar_datos_existentes: ingresoManual.value,
         id: datospersonales.id,
         primer_apellido: datospersonales.primerapellido,
         segundo_apellido: datospersonales.segundo_apellido,
@@ -769,7 +837,11 @@ export const usePreinscripcionPregrado = (props) => {
         next()
       }
     } catch (error) {
-      console.error('Error al guardar datos personales:', error)
+      notificacion(
+        'error',
+        'No se pudieron validar los datos',
+        error.response?.data?.mensaje || 'Revise la información ingresada e intente nuevamente.'
+      )
     }
   }
 
@@ -1118,6 +1190,7 @@ export const usePreinscripcionPregrado = (props) => {
   }
 
   const getUbigeo = async () => {
+    if (ingresoManual.value) return
     const res = await axios.post('/get-ubigeo-colegio', { id_postulante: datospersonales.id })
     if (res.data && res.data.length > 0) {
       const d = res.data[0]
@@ -1136,6 +1209,7 @@ export const usePreinscripcionPregrado = (props) => {
 
   // ── Apoderado helpers ─────────────────────────────────────
   const getApoderado = async () => {
+    if (ingresoManual.value) return
     const res = await axios.post('/get-apoderado', { id_postulante: datospersonales.id, tipo: 1 })
     if (res.data.datos.length !== 0) {
       const d = res.data.datos[0]
@@ -1149,6 +1223,7 @@ export const usePreinscripcionPregrado = (props) => {
   }
 
   const getApoderadoM = async () => {
+    if (ingresoManual.value) return
     const res = await axios.post('/get-apoderado', { id_postulante: datospersonales.id, tipo: 2 })
     if (res.data.datos.length !== 0) {
       const d = res.data.datos[0]
@@ -1206,7 +1281,7 @@ export const usePreinscripcionPregrado = (props) => {
   }
 
   const getInformacionAdicional = async () => {
-    if (!datospersonales.id) return
+    if (ingresoManual.value || !datospersonales.id) return
     axios
       .get('/get-identidad-cultural/' + datospersonales.id + '/' + PROCESO())
       .then(response => {
@@ -1455,7 +1530,7 @@ export const usePreinscripcionPregrado = (props) => {
   }
 
   const getCertificadoPreinscripcion = async () => {
-    if (!formState.dni) return
+    if (ingresoManual.value || !formState.dni) return
     try {
       const response = await axios.get('/get-certificado-preinscripcion/' + formState.dni)
       if (response.data?.estado === true && response.data.datos) {
