@@ -162,7 +162,7 @@
 
         <p>
             Asimismo, declaro conocer y aceptar que, de incumplir con la presentación del referido
-            documento, perderé la vacante obtenida en el examen de admisión <strong>CEPREUNA 2027 - I</strong>,
+            documento, perderé la vacante obtenida en el examen de admisión <strong>PRIMERA OPORTUNIDAD 2027 - I</strong>,
             conforme a lo establecido en el artículo 44 del Reglamento General de Admisión 2027.
         </p>
 
