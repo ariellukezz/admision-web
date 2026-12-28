@@ -195,7 +195,7 @@ const guardar = async () => {
       anio: String(anio.value.anio)
     }
 
-    const res = await axios.post('save-anio', payload)
+    const res = await axios.post('save-anios', payload)
     notificacion('success', res.data.titulo, res.data.mensaje)
     getAnios()
     visible.value = false
