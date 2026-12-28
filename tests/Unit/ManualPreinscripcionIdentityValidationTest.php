@@ -25,6 +25,28 @@ class ManualPreinscripcionIdentityValidationTest extends TestCase
         $this->assertTrue($this->coincide($postulante, $request));
     }
 
+    public function test_manual_entry_ignores_empty_existing_identity_fields(): void
+    {
+        $postulante = new Postulante([
+            'primer_apellido' => ' ',
+            'segundo_apellido' => null,
+            'nombres' => '',
+            'email' => '   ',
+            'celular' => null,
+            'fec_nacimiento' => '',
+        ]);
+        $request = new Request([
+            'primer_apellido' => 'QUISPE',
+            'segundo_apellido' => 'HUANCA',
+            'nombres' => 'JUAN CARLOS',
+            'correo' => 'postulante@example.com',
+            'celular' => '987654321',
+            'fec_nacimiento' => '2000-01-15',
+        ]);
+
+        $this->assertTrue($this->coincide($postulante, $request));
+    }
+
     public function test_manual_entry_rejects_mismatches_in_identity_fields(): void
     {
         $mismatches = [

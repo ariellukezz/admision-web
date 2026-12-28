@@ -44,13 +44,23 @@ class PostulanteController extends Controller
       $normalizarCelular = static function ($value): string {
           return preg_replace('/\D+/', '', (string) $value);
       };
+      $normalizarCorreo = static function ($value): string {
+          return mb_strtolower(trim((string) $value), 'UTF-8');
+      };
+      $normalizarFecha = static function ($value): string {
+          return substr(trim((string) $value), 0, 10);
+      };
+      $coincideSiRegistrado = static function ($registrado, $ingresado, callable $normalizar): bool {
+          $valorRegistrado = $normalizar($registrado);
+          return $valorRegistrado === '' || $valorRegistrado === $normalizar($ingresado);
+      };
 
-      return $normalizarTexto($postulante->primer_apellido) === $normalizarTexto($request->primer_apellido)
-          && $normalizarTexto($postulante->segundo_apellido) === $normalizarTexto($request->segundo_apellido)
-          && $normalizarTexto($postulante->nombres) === $normalizarTexto($request->nombres)
-          && mb_strtolower(trim((string) $postulante->email), 'UTF-8') === mb_strtolower(trim((string) $request->correo), 'UTF-8')
-          && $normalizarCelular($postulante->celular) === $normalizarCelular($request->celular)
-          && substr((string) $postulante->fec_nacimiento, 0, 10) === substr((string) $request->fec_nacimiento, 0, 10);
+      return $coincideSiRegistrado($postulante->primer_apellido, $request->primer_apellido, $normalizarTexto)
+          && $coincideSiRegistrado($postulante->segundo_apellido, $request->segundo_apellido, $normalizarTexto)
+          && $coincideSiRegistrado($postulante->nombres, $request->nombres, $normalizarTexto)
+          && $coincideSiRegistrado($postulante->email, $request->correo, $normalizarCorreo)
+          && $coincideSiRegistrado($postulante->celular, $request->celular, $normalizarCelular)
+          && $coincideSiRegistrado($postulante->fec_nacimiento, $request->fec_nacimiento, $normalizarFecha);
   }
 
   public function getPostulanteXDni(Request $request)
