@@ -315,6 +315,10 @@ export const usePreinscripcionPregrado = (props) => {
     }
   }
 
+  const rechazarCargarDatos = async () => {
+    await iniciarIngresoManual()
+  }
+
   const savePasos = async (namex, num, avan) => {
     let res = await axios.post('/save-pasos-preinscripcion', {
       id: id_pasos.value,
@@ -338,6 +342,11 @@ export const usePreinscripcionPregrado = (props) => {
     try {
       let res = await axios.get('/get-paso-registrado/' + PROCESO() + '/' + formState.dni)
       if (res.data.estado == true) {
+        if (!requiereCodigoVerificacion.value) {
+          ultimopaso.value = null
+          await getSancionado()
+          return
+        }
         ultimopaso.value = res.data.datos
         await getDatosPersonales2()
         loading.value = false
@@ -366,10 +375,10 @@ export const usePreinscripcionPregrado = (props) => {
       if (res.data.datos && res.data.datos.length > 0) {
         datosPrevios.value = res.data.datos[0]
         requiereCodigoVerificacion.value = res.data.requires_email_verification !== false
-        // If email verification is disabled, load data and navigate directly
+        // If email verification is disabled, continue with manual identity validation.
         if (res.data.requires_email_verification === false) {
           modalCargarDatos.value = false
-          await cargarDatosYNavegar(false)
+          await iniciarIngresoManual()
           return true
         }
         modalCargarDatos.value = true
@@ -501,7 +510,7 @@ export const usePreinscripcionPregrado = (props) => {
     pagina_pre.value = 1
   }
 
-  const rechazarCargarDatos = async () => {
+  const iniciarIngresoManual = async () => {
     resetCodigoVerificacion()
     modalCargarDatos.value = false
     ingresoManual.value = true
@@ -632,6 +641,7 @@ export const usePreinscripcionPregrado = (props) => {
   const iniciarPostulacion = async () => {
     loading.value = true
     try {
+      await cargarConfiguracionVerificacion()
       await getPasoRegistrado()
       if (ultimopaso.value) {
         await navegarSegunPaso()
@@ -1383,9 +1393,10 @@ export const usePreinscripcionPregrado = (props) => {
         // Check for existing data before loading CEPREUNA data
         const tieneDatos = await verificarDatosExistentes()
         if (tieneDatos) {
-          // "Load data?" modal is showing or data was loaded via cargarDatosYNavegar.
-          // Close CarrerasPreviasModal to avoid double modals; loading is managed by the respective flow
-          modalcarrerasprevias.value = false
+          // Keep the CEPREUNA eligibility modal open when the manual flow starts.
+          if (!ingresoManual.value) {
+            modalcarrerasprevias.value = false
+          }
           return true
         }
         // No existing data — load CEPREUNA data
