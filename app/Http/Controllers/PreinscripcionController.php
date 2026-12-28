@@ -382,6 +382,7 @@ class PreinscripcionController extends Controller
                 'procesos.id as id_proceso',
                 'procesos.nombre AS proceso',
                 'procesos.id_modalidad_proceso',
+                'procesos.anio AS anio_proceso',
                 'procesos.fecha_examen AS fecha_examen',
                 'programa.nombre AS programa',
                 'carreras_previas.codigo as cod_car',
@@ -462,6 +463,7 @@ class PreinscripcionController extends Controller
                 'procesos.id as id_proceso',
                 'procesos.nombre AS proceso',
                 'procesos.id_modalidad_proceso',
+                'procesos.anio AS anio_proceso',
                 'procesos.fecha_examen AS fecha_examen',
                 'programa.nombre AS programa',
                 'carreras_previas.codigo as cod_car',
@@ -675,10 +677,12 @@ class PreinscripcionController extends Controller
             'procesos.id as id_proceso',
             'procesos.nombre AS proceso',
             'procesos.id_modalidad_proceso',
+            'procesos.anio AS anio_proceso',
             'procesos.fecha_examen AS fecha_examen',
             'programa.nombre AS programa',
             'carreras_previas.codigo as cod_car',
             'carreras_previas.nombre as nom_car',
+            'anios.nombre as nombre_anio',
             'paises.nombre AS pais'
         )
           ->leftjoin ('postulante', 'postulante.id', '=','pre_inscripcion.id_postulante')
@@ -689,6 +693,7 @@ class PreinscripcionController extends Controller
           ->leftjoin ('distritos', 'distritos.id', '=','ubigeo.id_distrito')
           ->join ('paises', 'paises.id', '=','postulante.id_pais')
           ->join ('tipo_documento_identidad','tipo_documento_identidad.id', '=', 'postulante.tipo_doc')
+          ->leftjoin('anios','anios.anio','=','procesos.anio')
           ->leftjoin ('carreras_previas','carreras_previas.id', '=', 'pre_inscripcion.id_anterior')
           ->where('pre_inscripcion.id_proceso','=', $pro)
           ->where('postulante.nro_doc','=', $dni)->get();

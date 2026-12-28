@@ -86,7 +86,7 @@
     <div style="margin-top:0px;">
         <div style="margin:auto; width:400px; text-align:center; margin-bottom:14px; font-size:9pt; font-style: italic;">
             <span>
-                “{{ $data->nombre_anio}}”
+                “{{ $data->nombre_anio ?: $data->anio_proceso }}”
             </span>
         </div>
         <div>
