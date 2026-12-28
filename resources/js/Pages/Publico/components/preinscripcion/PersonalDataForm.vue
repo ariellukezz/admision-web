@@ -166,14 +166,14 @@
                     name="celular"
                     :rules="[
                       { required: true, message: 'Ingrese su celular' },
-                      { min: 9, message: 'Celular inválido' },
+                      { pattern: /^9\d{8}$/, message: 'El celular debe tener 9 dígitos y comenzar con 9' },
                       { validator: validateCelular }
                     ]"
                     class="mb-0"
                   >
                     <a-input
                       :value="datospersonales.celular"
-                      @input="(e) => { celularInput(e); datospersonales.celular = e.target.value }"
+                      @input="celularInput"
                       :maxlength="9"
                       placeholder="Número de celular"
                       class="w-full"

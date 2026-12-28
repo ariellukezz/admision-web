@@ -232,11 +232,13 @@ export const usePreinscripcionPregrado = (props) => {
     return new Promise((resolve, reject) => {
       if (!value) {
         reject(new Error('Por favor, ingresa tu número de celular.'))
+      } else if (!/^9\d{8}$/.test(String(value))) {
+        reject(new Error('El celular debe tener 9 dígitos y comenzar con 9.'))
       } else {
         axios.post('/existe-celular', { celular: value, dni: formState.dni })
           .then(response => {
             if (response.data == true) {
-              reject(new Error('Este número de celular ya está registrado.'))
+              reject(new Error('Este número de celular ya está registrado en otra cuenta.'))
             } else { resolve() }
           })
           .catch(() => reject(new Error('Error al verificar el número de celular.')))
