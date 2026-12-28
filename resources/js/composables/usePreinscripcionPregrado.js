@@ -368,7 +368,7 @@ export const usePreinscripcionPregrado = (props) => {
         // If email verification is disabled, load data and navigate directly
         if (res.data.requires_email_verification === false) {
           modalCargarDatos.value = false
-          await cargarDatosYNavegar()
+          await cargarDatosYNavegar(false)
           return true
         }
         modalCargarDatos.value = true
