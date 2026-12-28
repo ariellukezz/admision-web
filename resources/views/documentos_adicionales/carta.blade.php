@@ -130,7 +130,7 @@
         <p>
             Asimismo, me comprometo a cumplir estrictamente las disposiciones establecidas en dicho
             reglamento y a abstenerme de realizar cualquier acto que contravenga sus disposiciones
-            durante todas las etapas del examen de admisión CEPREUNA 2027 - I.
+            durante todas las etapas del examen de admisión GENERAL PRIMERA OPORTUNIDAD 2027 - I.
         </p>
 
         <p>

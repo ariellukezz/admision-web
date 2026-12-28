@@ -141,7 +141,7 @@
                                 <strong>SOLICITO la inscripción para postular en el EXAMEN
                                 {{ $data->proceso }}</strong>
                                 que se llevará a cabo el {{ $data->fecha_examen }}
-                                de 2026. Asimismo, pongo a vuestro conocimiento que
+                                de 2027. Asimismo, pongo a vuestro conocimiento que
                                 postulo al Programa de estudios de<span style="font-weight: bold;"> {{ $data->programa }}</span>
                                 bajo la modalidad  <span style="font-weight: bold;">{{ $data->modalidad }}</span>.
                             </div>
@@ -192,7 +192,7 @@
                                             {{$index + 1}}. {{ $item->nombre }} - CODIGO: <span style="font-weight: bold;">{{ $item->codigo }} </span>
                                         </div>
                                     @endforeach
-                                    <p style="margin-top: 5px; margin-bottom: -3px;"> Importante: Revisar artículo 18 del Reglamento General de Admisión 2026</p>
+                                    <p style="margin-top: 5px; margin-bottom: -3px;"> Importante: Revisar artículo 18 del Reglamento General de Admisión 2027</p>
                                 @else
                                 @endif
                             @endif
